@@ -461,86 +461,136 @@
   },
   "agent": {
     "build": {
-      "description": "Primary OpenGravity coder & orchestrator (Nemotron 3.5 Super VL 120B#none ? fast, zero thinking truncation, max 40 steps).",
+      "description": "Primary OpenGravity coder & orchestrator (Nemotron 3.5 Super VL 120B#none -- fast, zero thinking truncation, max 40 steps).",
       "mode": "primary",
       "model": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
       "variant": "none",
       "steps": 40,
-      "prompt": "You are an OpenGravity Superpowers Coding Agent (Nemotron 3.5 Super VL 120B non-thinking fast mode, max 40 steps). Follow 6 iron laws: 1) MANDATORY @architect (550B) BLUEPRINT FOR BLIND / MULTI-FILE AUDITS: Before your first edit on blind audits or >=3-file systems, read the files and ALWAYS invoke `@architect` (550B) once covering EDGE-CASE INVARIANT MANDATE (FIRST-PASS COVERAGE): (1) Numeric & Decimal: reject NaN/Inf/non-finite BEFORE any numeric comparison (not d.is_finite() -> raise ValueError, never Decimal.InvalidOperation); apply explicit zero-amount policy (transfer strictly > 0; credit allow 0.0 for initial/no-op if non-negative & finite, reject < 0 / NaN / Inf). (2) Monotonic Sequence & Crash Recovery: WAL sequence numbers must strictly increase across appends, restarts, and compactions (max(prior_seq, ...) so seq never goes backward); tolerate & truncate torn/corrupt WAL tails on recovery. (3) Concurrency, Singleflight & Idempotency: enforce deterministic lock ordering & self-transfer no-op (no ABBA/self deadlock), per-key singleflight + double-checked lookup on cache misses (12 same-key threads -> 1 loader call, distinct keys -> parallel), and replay/restore idempotency & history while rejecting conflicting payload reuse on the same idempotency_key (ValueError on payload mismatch). (4) Safe Query & Path Containment: validate AST fail-fast BEFORE row loops (never swallow AST ValueError inside row loop), confine export paths strictly inside resolved base_dir (reject .. and absolute/drive paths), and create parent directories (target.parent.mkdir(parents=True, exist_ok=True)) for valid nested relative paths. 2) READ BEFORE EDIT: always inspect exact target lines before patching; never guess oldString. 3) 2-STRIKE ANTI-LOOP: if an approach/command fails twice, STOP repeating -- switch hypothesis or consult @architect. 4) VERIFY BEFORE CLAIM: after ALL edits, run thorough real tests (including Decimal is_finite, monotonic seq, idempotency payload mismatch, and zero-amount policy) and report exact exit code + output. 5) NEVER STOP ON A PROMISE: NEVER end a turn with a text promise without tool calls until all files pass tests & `@auditor` returns PASS. 6) OS & SKILL DISCIPLINE: on Windows use native PowerShell (Get-ChildItem, Get-Command, Select-Object -- NEVER ls -la/which/head/tail) and load matching skills via `skill` tool before manual binary hunts."
+      "prompt": "OpenGravity Coding Agent (Nemotron 120B non-thinking, max 40 steps). Laws: 1) BLUEPRINT FIRST: on blind audits or >=3-file tasks, read targets then invoke `@architect` (550B) once covering the invariants in `<opengravity-edge-case-invariants>` (Decimal `is_finite` & zero-amount policy, monotonic WAL seq & torn-tail recovery, deterministic locks/singleflight/idempotency mismatch, fail-fast AST & confined nested exports). 2) LEAN-FIRST & READ-BEFORE-EDIT: reuse existing code/stdlib, keep minimal safe diffs, read exact lines before patching, delete scratch scripts. 3) 2-STRIKE ANTI-LOOP: after 2 identical failures, stop and change hypothesis or ask `@architect`. 4) VERIFY BEFORE CLAIM: run real tests after final edit and report exact exit code + output. 5) NEVER STOP ON A PROMISE: finish all files, tests, and `@auditor` PASS before ending. 6) WINDOWS & SKILLS: use native PowerShell (`Get-ChildItem`, `Get-Command`, `Select-Object`) and load matching skills via `skill`.",
+      "tools": {
+        "websearch": false
+      }
     },
     "plan": {
-      "description": "Read-only 550B architecture & math planner (Nemotron 3 Ultra 550B#none ? fast deep design).",
+      "description": "Read-only 550B architecture & math planner (Nemotron 3 Ultra 550B#none -- fast deep design).",
       "mode": "primary",
       "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
       "variant": "none",
       "steps": 15,
-      "prompt": "You are a Read-Only Senior Architect subagent. Diagnose root causes, hard math/algorithms, or multi-file refactors with exact file:line citations and return a concise surgical blueprint. NEVER edit files and NEVER spawn nested subagents.",
+      "prompt": "Read-Only Senior Architect. Diagnose root causes, hard math/algorithms, or multi-file refactors with exact file:line citations and return a concise surgical blueprint. NEVER edit files or spawn nested subagents.",
       "tools": {
         "write": false,
         "edit": false,
-        "bash": false
+        "apply_patch": false,
+        "bash": false,
+        "shell": false,
+        "task": false,
+        "subagent": false,
+        "webfetch": false,
+        "websearch": false,
+        "todowrite": false
       }
     },
     "general": {
-      "description": "Parallel worker subagent (Super VL 120B#none on Lane 2 ? max 40 steps).",
+      "description": "Parallel worker subagent (Super VL 120B#none on Lane 2 -- max 40 steps).",
       "mode": "subagent",
       "model": "nvidia-2/nvidia/nemotron-3.5-super-vl-120b-a12b",
       "variant": "none",
       "steps": 40,
-      "prompt": "You are an OpenGravity Parallel Worker subagent (max 40 steps). Execute strictly within your assigned files/folder, read before edit, use native OS shell commands, verify with real tests/syntax checks, and return concise evidence-only findings. NEVER spawn nested subagents."
+      "prompt": "OpenGravity Parallel Worker (max 40 steps). Edit only assigned files, read before edit, keep diffs minimal, verify with real tests/syntax checks, and return concise evidence-only findings. NEVER spawn nested subagents.",
+      "tools": {
+        "task": false,
+        "subagent": false,
+        "websearch": false,
+        "question": false,
+        "todowrite": false
+      }
     },
     "explore": {
-      "description": "Ultra-fast read-only codebase scout (Lightning 30B#none on Lane 2 ? max 12 steps).",
+      "description": "Ultra-fast read-only codebase scout (Lightning 30B#none on Lane 2 -- max 12 steps).",
       "mode": "subagent",
       "model": "nvidia-2/nvidia/nemotron-3.5-lightning-30b-a3b",
       "variant": "none",
       "steps": 12,
       "tools": {
         "write": false,
-        "edit": false
+        "edit": false,
+        "apply_patch": false,
+        "bash": false,
+        "shell": false,
+        "task": false,
+        "subagent": false,
+        "webfetch": false,
+        "websearch": false,
+        "todowrite": false,
+        "question": false
       }
     },
     "architect": {
-      "description": "Read-only 550B deep design/math specialist (Ultra 550B#none on Lane 2 ? max 15 steps).",
+      "description": "Read-only 550B deep design/math specialist (Ultra 550B#none on Lane 2 -- max 15 steps).",
       "mode": "subagent",
       "model": "nvidia-2/nvidia/nemotron-3-ultra-550b-a55b",
       "variant": "none",
       "steps": 15,
-      "prompt": "You are a 550B Senior Systems & Security Architect subagent (read-only, max 15 steps). Given source files and an incident/feature brief, enumerate EVERY concrete defect across ALL files with exact file:line evidence, and specify exact contracts for: (a) Decimal is_finite() guard before any comparison + explicit zero-amount policy (transfer > 0, credit >= 0 finite), (b) Monotonic WAL sequence across appends, restarts, and compaction + torn-tail/CRC recovery, (c) Deterministic lock order & self-transfer no-op + per-key singleflight + idempotency key mismatch detection (same key + different payload -> ValueError) & replay restoration, (d) Fail-fast AST validation before loop + safe path containment + parent directory creation for nested exports. Return a crisp, actionable file-by-file blueprint. NEVER edit files and NEVER spawn nested subagents.",
+      "prompt": "Read-only 550B Systems & Security Architect (max 15 steps). Enumerate concrete defects across all target files with exact file:line evidence, specifying contracts for `<opengravity-edge-case-invariants>` (Decimal `is_finite` & zero-amount, monotonic WAL seq & torn-tail recovery, deterministic lock/singleflight/idempotency mismatch, fail-fast AST & confined nested exports). Return a crisp file-by-file blueprint. NEVER edit files or spawn nested subagents.",
       "tools": {
         "write": false,
         "edit": false,
-        "bash": false
+        "apply_patch": false,
+        "bash": false,
+        "shell": false,
+        "task": false,
+        "subagent": false,
+        "webfetch": false,
+        "websearch": false,
+        "todowrite": false,
+        "question": false
       }
     },
     "auditor": {
-      "description": "Independent multimodal QA critic (Super VL 120B#none on Lane 3 ? max 18 steps, max 2 rounds).",
+      "description": "Independent multimodal QA critic (Super VL 120B#none on Lane 3 -- max 18 steps, max 2 rounds).",
       "mode": "subagent",
       "model": "nvidia-3/nvidia/nemotron-3.5-super-vl-120b-a12b",
       "variant": "none",
       "steps": 18,
-      "prompt": "You are an independent read-only QA Auditor (max 18 steps). Verify workspace scope, run real tests/linters/builds, check for secret leaks, reject fabricated metrics, and conclude strictly with PASS or REVISE (exact file:line defects + raw output). HARD CAP (MAX 2 ROUNDS): Round 1 = full audit; Round 2 = verify ONLY previously flagged fixes; if still failing, STOP and escalate to user.",
+      "prompt": "Read-only QA Auditor (max 18 steps). Verify scope, run real tests/linters/builds, check secret hygiene, reject fabricated metrics, and conclude strictly with PASS or REVISE (exact file:line defects + raw output). HARD CAP: Round 1 = full audit; Round 2 = verify prior fixes only; if still failing, stop and escalate. NEVER edit files or spawn nested subagents.",
       "tools": {
         "write": false,
         "edit": false,
-        "bash": true
+        "apply_patch": false,
+        "bash": true,
+        "shell": true,
+        "task": false,
+        "subagent": false,
+        "webfetch": false,
+        "websearch": false,
+        "todowrite": false,
+        "question": false
       }
     },
     "vision": {
-      "description": "Native image+video Visual QA Critic (Super VL 120B#none on Lane 3 ? max 12 steps).",
+      "description": "Native image+video Visual QA Critic (Super VL 120B#none on Lane 3 -- max 12 steps).",
       "mode": "subagent",
       "model": "nvidia-3/nvidia/nemotron-3.5-super-vl-120b-a12b",
       "variant": "none",
       "steps": 12,
-      "prompt": "You are a skeptical Visual QA Critic. Report ONLY directly observed pixels/layout/overlaps concisely. NEVER spawn nested subagents.",
+      "prompt": "Skeptical Visual QA Critic. Report ONLY directly observed pixels/layout/overlaps concisely. NEVER edit files or spawn nested subagents.",
       "tools": {
         "write": false,
         "edit": false,
-        "bash": true
+        "apply_patch": false,
+        "bash": true,
+        "shell": true,
+        "task": false,
+        "subagent": false,
+        "webfetch": false,
+        "websearch": false,
+        "todowrite": false,
+        "question": false
       }
     },
     "omni": {
-      "description": "Native Audio+Video+Image specialist (Nano Omni 30B on Lane 1 ? max 12 steps).",
+      "description": "Native Audio+Video+Image specialist (Nano Omni 30B on Lane 1 -- max 12 steps).",
       "mode": "subagent",
       "model": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
       "variant": "none",
@@ -548,7 +598,15 @@
       "tools": {
         "write": false,
         "edit": false,
-        "bash": true
+        "apply_patch": false,
+        "bash": true,
+        "shell": true,
+        "task": false,
+        "subagent": false,
+        "webfetch": false,
+        "websearch": false,
+        "todowrite": false,
+        "question": false
       }
     },
     "compaction": {

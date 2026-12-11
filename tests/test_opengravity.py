@@ -720,6 +720,195 @@ print("BRIDGE_SURGICAL_OK")
         self.assertEqual(p2.returncode, 0, p2.stderr)
         self.assertIn("BRIDGE_SURGICAL_OK", p2.stdout)
 
+    def test_pillar1_tool_pruning_and_prompt_dedup(self):
+        nim = json.loads((ROOT / "presets" / "nvidia-nim-3lane.json").read_text(encoding="utf-8"))
+        agents = nim["agent"]
+
+        # 3-Lane NIM providers and models preserved
+        for lane, env_var in [
+            ("nvidia", "{env:NVIDIA_API_KEY}"),
+            ("nvidia-2", "{env:NVIDIA_API_KEY_2}"),
+            ("nvidia-3", "{env:NVIDIA_API_KEY_3}"),
+        ]:
+            self.assertEqual(nim["provider"][lane]["options"]["apiKey"], env_var)
+            self.assertIn("nvidia/nemotron-3.5-super-vl-120b-a12b", nim["provider"][lane]["models"])
+
+        # build: websearch pruned + prompt deduplicated & concise
+        self.assertIs(agents["build"]["tools"].get("websearch"), False)
+        self.assertLess(len(agents["build"]["prompt"]), 1200)
+
+        # Read-only planners/scouts: no write/edit/shell/subagent/web/todo tools
+        ro_disabled = ["write", "edit", "apply_patch", "bash", "shell", "task", "subagent", "webfetch", "websearch", "todowrite"]
+        for name in ("plan", "explore", "architect"):
+            t = agents[name]["tools"]
+            for tool_key in ro_disabled:
+                self.assertIs(t.get(tool_key), False, f"{name} should prune {tool_key}")
+
+        # Read-only QA/media subagents: shell allowed for verification, write/edit/subagent/web/todo/question pruned
+        qa_disabled = ["write", "edit", "apply_patch", "task", "subagent", "webfetch", "websearch", "todowrite", "question"]
+        for name in ("auditor", "vision", "omni"):
+            t = agents[name]["tools"]
+            self.assertIs(t.get("bash"), True, f"{name} needs bash")
+            self.assertIs(t.get("shell"), True, f"{name} needs shell")
+            for tool_key in qa_disabled:
+                self.assertIs(t.get(tool_key), False, f"{name} should prune {tool_key}")
+
+        # Parallel worker general: no nested subagent/websearch/question/todowrite
+        for tool_key in ("task", "subagent", "websearch", "question", "todowrite"):
+            self.assertIs(agents["general"]["tools"].get(tool_key), False, f"general should prune {tool_key}")
+
+    def test_pillar2_subagent_living_brain_diet(self):
+        ts = (ROOT / "plugins" / "opengravity-harness.ts").read_text(encoding="utf-8")
+        for token in [
+            "export function buildSubagentDietBlock",
+            "async function isSubagentSession",
+            'scope="subagent-diet"',
+            "buildLivingBrainBlock(dir, sessionID, firstMsg?.text, isSub)",
+            "buildLivingBrainBlock(dir, sessionID, undefined, isSubCompact)",
+            "if (!isSub && wsState)",
+        ]:
+            self.assertIn(token, ts, f"Missing Pillar 2 wiring: {token}")
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+
+        # Extract real selectRelevantLessons + buildSubagentDietBlock and execute in Node 20
+        m_sel = re.search(r"export function selectRelevantLessons\([\s\S]*?\n\}\n", ts)
+        m_diet = re.search(r"export function buildSubagentDietBlock\([\s\S]*?\n\}\n", ts)
+        self.assertIsNotNone(m_sel, "selectRelevantLessons not found")
+        self.assertIsNotNone(m_diet, "buildSubagentDietBlock not found")
+
+        def strip_ts(code: str) -> str:
+            code = re.sub(r"\bexport\s+", "", code)
+            code = re.sub(r"\):\s*\{[^}]*\}\s*\{", ") {", code)
+            code = re.sub(r"\):\s*string\s*\{", ") {", code)
+            code = re.sub(r":\s*Array<[^>]+>\s*=", " =", code)
+            code = re.sub(r":\s*Set<[^>]+>\s*=", " =", code)
+            code = re.sub(r"(\w+)\??:\s*(?:string\s*\|\s*undefined|any\[\]|string\[\]|string|number|boolean|any)(?=[,\)\s=])", r"\1", code)
+            return code
+
+        js_src = f"""
+const path = require("node:path");
+const PREFETCH_STOPWORDS = new Set(["yang","untuk","dengan","this","that","from","make","check"]);
+const SECRET_PATTERNS = [/nvapi-[A-Za-z0-9_-]{{20,}}/];
+function redactSecrets(text) {{
+  let out = String(text || "");
+  for (const pat of SECRET_PATTERNS) out = out.replace(new RegExp(pat.source, "g"), "[REDACTED_SECRET]");
+  return out;
+}}
+function detectWorkspaceSkills() {{ return []; }}
+{strip_ts(m_sel.group(0))}
+{strip_ts(m_diet.group(0))}
+
+const fakeSecret = "nvapi-" + "A1b2C3d4E5".repeat(4);
+const lessons = [
+  {{ topic: "t-wal", workspace: "ledger_app", verifiedFix: "Keep monotonic seq across compaction; never log " + fakeSecret, source: "antigravity-supervisor", tags: ["wal","teacher-distilled"] }},
+  {{ topic: "t-lock", workspace: "ledger_app", verifiedFix: "Order locks deterministically", source: "antigravity-supervisor", tags: ["concurrency","teacher-distilled"] }},
+  {{ topic: "t-ast", workspace: "ledger_app", verifiedFix: "Validate AST before scan", source: "antigravity-supervisor", tags: ["query","teacher-distilled"] }},
+  {{ topic: "t-extra1", workspace: "other_ws", verifiedFix: "Extra teacher lesson 4", source: "antigravity-supervisor", tags: ["misc","teacher-distilled"] }},
+  {{ topic: "t-extra2", workspace: "other_ws", verifiedFix: "Extra teacher lesson 5", source: "antigravity-supervisor", tags: ["misc","teacher-distilled"] }},
+  {{ topic: "g-user1", workspace: "ledger_app", verifiedFix: "General non-teacher note", source: "user", tags: ["general"] }},
+];
+
+const block = buildSubagentDietBlock(lessons, "/work/ledger_app", "Fix WAL compaction and locks", 3);
+if (!block.includes('<orbit-living-brain scope="subagent-diet">')) process.exit(1);
+if (!block.includes('<teacher-verified-lessons priority="high">')) process.exit(2);
+if (block.includes("<user-profile>") || block.includes("<recent-lessons>") || block.includes("g-user1")) process.exit(3);
+if (block.includes(fakeSecret) || !block.includes("[REDACTED_SECRET]")) process.exit(4);
+const bulletLines = block.split("\\n").filter(l => l.startsWith("- ["));
+if (bulletLines.length !== 3) process.exit(5);
+if (!block.includes("[t-wal]") || !block.includes("[t-lock]")) process.exit(6);
+
+// Empty when no teacher lessons exist
+const emptyBlock = buildSubagentDietBlock([{{ topic: "g1", verifiedFix: "user only", source: "user" }}], "/work/ledger_app", "test", 3);
+if (emptyBlock !== "") process.exit(7);
+console.log("PILLAR2_SUBAGENT_DIET_OK");
+"""
+        p = subprocess.run([node, "-e", js_src], capture_output=True, text=True, timeout=15)
+        self.assertEqual(p.returncode, 0, f"stdout={p.stdout}\nstderr={p.stderr}")
+        self.assertIn("PILLAR2_SUBAGENT_DIET_OK", p.stdout)
+
+    def test_pillar3_read_less_execute_after_summarizer(self):
+        ts = (ROOT / "plugins" / "opengravity-harness.ts").read_text(encoding="utf-8")
+        for token in [
+            "export function summarizeTestOutput",
+            'ctx?.tool?.hook?.("execute.after"',
+            'toolName !== "shell" && toolName !== "bash"',
+            "summarizeTestOutput(cmd, ev.output)",
+            "[OpenGravity read-less:",
+        ]:
+            self.assertIn(token, ts, f"Missing Pillar 3 wiring: {token}")
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+
+        # Extract real VERIFY_CMD_RE + isVerificationCommand + summarizeTestOutput from harness TS
+        m_block = re.search(
+            r"const VERIFY_CMD_RE =[\s\S]*?export function summarizeTestOutput[\s\S]*?\n\}\n",
+            ts,
+        )
+        self.assertIsNotNone(m_block, "summarizeTestOutput block not found")
+        code = m_block.group(0)
+        code = re.sub(r"\bexport\s+", "", code)
+        code = re.sub(r"\):\s*boolean\s*\{", ") {", code)
+        code = re.sub(r"\):\s*\{[^}]*\}\s*\{", ") {", code)
+        code = re.sub(r":\s*string\[\]\s*=", " =", code)
+        code = re.sub(r"(\w+):\s*(?:string|number|boolean)(?=[,\)\s=])", r"\1", code)
+
+        js_src = f"""
+{code}
+
+// Case 1: Verbose unittest output with 80 passing lines + 2 real failures + ANSI escapes
+const passLines = Array.from({{ length: 80 }}, (_, i) => `test_${{String(i).padStart(2, "0")}}_ok (__main__.Suite.test_${{i}}) ... ok`);
+const failBlock = [
+  "\\x1b[31mFAIL: test_81_deadlock (__main__.Suite.test_81_deadlock)\\x1b[0m",
+  "Traceback (most recent call last):",
+  '  File "tests/test_core.py", line 42, in test_81_deadlock',
+  "    self.assertEqual(calls, 1)",
+  "AssertionError: 2 != 1",
+  "",
+  "ERROR: test_82_wal (__main__.Suite.test_82_wal)",
+  "ValueError: torn tail corrupted",
+  "----------------------------------------------------------------------",
+  "Ran 82 tests in 0.912s",
+  "FAILED (failures=1, errors=1)",
+];
+const rawVerbose = [...passLines, ...failBlock].join("\\n");
+const r1 = summarizeTestOutput("python -B -m unittest discover -s tests -v", rawVerbose);
+if (!r1.compressed) process.exit(1);
+if (r1.collapsedPassLines < 70) process.exit(2);
+if (r1.finalChars >= r1.originalChars * 0.6) process.exit(3);
+if (!r1.text.includes("FAIL: test_81_deadlock") || !r1.text.includes("AssertionError: 2 != 1")) process.exit(4);
+if (!r1.text.includes("ERROR: test_82_wal") || !r1.text.includes("ValueError: torn tail corrupted")) process.exit(5);
+if (!r1.text.includes("FAILED (failures=1, errors=1)")) process.exit(6);
+if (r1.text.includes("\\x1b[")) process.exit(7);
+
+// Case 2: Verbose pytest -v all-passing output
+const pytestLines = [
+  "============================= test session starts =============================",
+  ...Array.from({{ length: 90 }}, (_, i) => `tests/test_mod.py::TestMod::test_case_${{i}} PASSED [ ${{i}}% ]`),
+  "============================== 90 passed in 1.23s =============================",
+];
+const r2 = summarizeTestOutput("pytest -v", pytestLines.join("\\n"));
+if (!r2.compressed || r2.collapsedPassLines < 80 || !r2.text.includes("90 passed")) process.exit(8);
+
+// Case 3: Short test output untouched
+const r3 = summarizeTestOutput("pytest -q", "3 passed in 0.05s");
+if (r3.compressed || r3.text !== "3 passed in 0.05s") process.exit(9);
+
+// Case 4: Large non-test shell output untouched
+const nonTest = Array.from({{ length: 120 }}, (_, i) => `src/module_${{i}}.py  |  12 ++++++------`).join("\\n");
+const r4 = summarizeTestOutput("git diff --stat", nonTest);
+if (r4.compressed || r4.text !== nonTest) process.exit(10);
+
+console.log("PILLAR3_READ_LESS_OK", JSON.stringify({{ r1_orig: r1.originalChars, r1_final: r1.finalChars, r1_collapsed: r1.collapsedPassLines, r2_collapsed: r2.collapsedPassLines }}));
+"""
+        p = subprocess.run([node, "-e", js_src], capture_output=True, text=True, timeout=15)
+        self.assertEqual(p.returncode, 0, f"stdout={p.stdout}\nstderr={p.stderr}")
+        self.assertIn("PILLAR3_READ_LESS_OK", p.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

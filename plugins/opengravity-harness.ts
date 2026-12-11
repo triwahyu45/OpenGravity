@@ -513,7 +513,66 @@ export function selectRelevantLessons(
   return { teacher: teacherPicked, general: generalPicked };
 }
 
-async function buildLivingBrainBlock(dir: string | undefined, sessionID?: string, userText?: string): Promise<string> {
+export function buildSubagentDietBlock(
+  rawLessons: any[],
+  dir: string | undefined,
+  userText?: string,
+  maxTeacher = 3
+): string {
+  const { teacher } = selectRelevantLessons(rawLessons, dir, userText, maxTeacher, 0);
+  if (!teacher.length) return "";
+  const tLines = teacher.map(
+    (x: any) => `- [${x.topic}] ${redactSecrets(x.verifiedFix || "").slice(0, 180)}`
+  );
+  return [
+    '<orbit-living-brain scope="subagent-diet">',
+    `<teacher-verified-lessons priority="high">\n${tLines.join("\n")}\n</teacher-verified-lessons>`,
+    "</orbit-living-brain>",
+  ].join("\n");
+}
+
+async function isSubagentSession(sessionID: string, data: any, ctx: any): Promise<boolean> {
+  if (data?.parentID || data?.parent_id) return true;
+  try {
+    const res = await ctx?.session?.get?.({ sessionID });
+    const sess = res?.data ?? res;
+    if (sess && (sess.parentID || sess.parent_id)) return true;
+    if (sess && ("parentID" in sess || "parent_id" in sess)) return false;
+  } catch {}
+  let db: any = null;
+  try {
+    db = await openReadOnlyDb();
+    if (!db) return false;
+    const row: any = db.prepare("SELECT parent_id FROM session_v2 WHERE id = ?").get(sessionID);
+    return Boolean(row && row.parent_id);
+  } catch {
+    return false;
+  } finally {
+    try { db?.close?.(); } catch {}
+  }
+}
+
+async function buildLivingBrainBlock(
+  dir: string | undefined,
+  sessionID?: string,
+  userText?: string,
+  isSubagent = false
+): Promise<string> {
+  if (isSubagent) {
+    try {
+      if (!fs.existsSync(LESSONS_PATH)) return "";
+      const rawLessons = fs
+        .readFileSync(LESSONS_PATH, "utf8")
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((l) => { try { return JSON.parse(l); } catch { return null; } })
+        .filter(Boolean);
+      return buildSubagentDietBlock(rawLessons, dir, userText, 3);
+    } catch {
+      return "";
+    }
+  }
+
   const parts: string[] = [];
   try {
     if (fs.existsSync(PROFILE_PATH)) {
@@ -704,6 +763,108 @@ export function isVerificationCommand(cmd: string): boolean {
   return VERIFY_CMD_RE.test(String(cmd || ""));
 }
 
+const ANSI_ESC_RE = /\x1b\[[0-9;]*[A-Za-z]/g;
+const PASSING_TEST_LINE_RE = /^(?:\s*(?:test_[^\n]*\.\.\.\s*ok\b|ok\s+\S+|PASSED\b|PASS\b|---\s*PASS:|✓\s|\[\s*OK\s*\]|ok\s+\d+\s+-|[^\n]*::[^\n]*\s+PASSED(?:\s|$)))/i;
+const FAILURE_SIGNAL_RE = /\b(?:FAIL|FAILED|FAILURE|ERROR|AssertionError|Traceback \(most recent call last\)|Exception:|SyntaxError|TypeError|ValueError|RuntimeError|error TS\d+|error\[E\d+\]|---\s*FAIL:)\b|^\s*(?:E\s{2,}|●\s|✕\s|×\s)/;
+const TEST_OUTPUT_MARKER_RE = /\b(?:Ran \d+ tests?|pytest|passed|failed|FAIL:|ERROR:|vitest|jest|cargo test|go test|error TS\d+|Traceback \(most recent call last\))\b/i;
+
+export function summarizeTestOutput(
+  cmd: string,
+  rawOutput: string,
+  maxChars = 3200
+): { compressed: boolean; text: string; originalChars: number; finalChars: number; collapsedPassLines: number } {
+  const original = String(rawOutput || "");
+  const originalChars = original.length;
+  const threshold = Math.max(1200, Math.min(maxChars, 2800));
+  const looksLikeTest = isVerificationCommand(cmd) || TEST_OUTPUT_MARKER_RE.test(original);
+  if (!looksLikeTest || originalChars <= threshold) {
+    return { compressed: false, text: original, originalChars, finalChars: originalChars, collapsedPassLines: 0 };
+  }
+
+  const cleaned = original.replace(ANSI_ESC_RE, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const lines = cleaned.split("\n");
+
+  const kept: string[] = [];
+  let collapsedPassLines = 0;
+  let failureContextBudget = 0;
+  const totalLines = lines.length;
+  const tailStart = Math.max(0, totalLines - 14);
+
+  for (let i = 0; i < totalLines; i++) {
+    const ln = lines[i];
+    const inHeader = i < 3;
+    const inTail = i >= tailStart;
+    const isFail = FAILURE_SIGNAL_RE.test(ln);
+
+    if (isFail) {
+      if (i > 0 && !kept.includes(lines[i - 1]) && !PASSING_TEST_LINE_RE.test(lines[i - 1]) && lines[i - 1].trim()) {
+        kept.push(lines[i - 1]);
+      }
+      kept.push(ln);
+      failureContextBudget = 12;
+      continue;
+    }
+
+    if (failureContextBudget > 0) {
+      if (PASSING_TEST_LINE_RE.test(ln)) {
+        collapsedPassLines += 1;
+        failureContextBudget = 0;
+      } else {
+        kept.push(ln);
+        failureContextBudget -= 1;
+      }
+      continue;
+    }
+
+    if (inTail) {
+      if (PASSING_TEST_LINE_RE.test(ln)) {
+        collapsedPassLines += 1;
+      } else {
+        kept.push(ln);
+      }
+      continue;
+    }
+
+    if (PASSING_TEST_LINE_RE.test(ln)) {
+      collapsedPassLines += 1;
+      continue;
+    }
+
+    if (inHeader && ln.trim()) {
+      kept.push(ln);
+    }
+  }
+
+  const parts: string[] = [];
+  if (collapsedPassLines > 0) {
+    parts.push(`[OpenGravity read-less: collapsed ${collapsedPassLines} passing test lines]`);
+  }
+  parts.push(kept.join("\n").replace(/\n{3,}/g, "\n\n").trim());
+  let body = parts.filter(Boolean).join("\n");
+
+  const hardCap = Math.max(800, maxChars);
+  if (body.length > hardCap) {
+    const headLen = Math.floor(hardCap * 0.65);
+    const tailLen = hardCap - headLen - 80;
+    body = `${body.slice(0, headLen).trimEnd()}\n... [read-less trimmed middle] ...\n${body.slice(-Math.max(200, tailLen)).trimStart()}`;
+  }
+
+  const savedPct = Math.max(0, Math.round((1 - body.length / originalChars) * 100));
+  if (body.length >= originalChars * 0.92) {
+    return { compressed: false, text: original, originalChars, finalChars: originalChars, collapsedPassLines: 0 };
+  }
+
+  const footer = `\n[OpenGravity read-less: ${originalChars} -> ${body.length} chars (-${savedPct}%)]`;
+  const finalText = body + footer;
+  return {
+    compressed: true,
+    text: finalText,
+    originalChars,
+    finalChars: finalText.length,
+    collapsedPassLines,
+  };
+}
+
 const recentToolSigs = new Map<string, { sig: string; count: number; ts: number }>();
 const sessionPendingVerify = new Map<string, Set<string>>();
 const autoContinueCounts = new Map<string, number>();
@@ -801,11 +962,11 @@ async function getSessionIdleContext(
 // ============================================================================
 
 const EDGE_CASE_INVARIANT_NOTICE = `<opengravity-edge-case-invariants>
-When designing or hardening transactional, caching, query, or persistence code, cover these invariants on the first pass:
-1. Decimal & Finite Check: Validate \`d.is_finite()\` BEFORE any numeric comparison (\`NaN\`/\`Inf\` must raise \`ValueError\`, never \`decimal.InvalidOperation\`). Enforce explicit zero-amount policy (\`transfer\` strictly \`> 0\`; \`credit\` allows \`0.0\` as no-op only if non-negative & finite).
-2. Monotonic Sequence: Keep WAL/event sequence numbers strictly monotonic across appends, restarts, and compactions (\`seq >= prior_max_seq\`).
-3. Idempotency Payload Mismatch: When reusing an existing \`idempotency_key\` with a different payload/amount/accounts, raise \`ValueError\` instead of silently returning a mismatched cached response; restore idempotency & history on replay.
-4. Safe Query & Nested Export: Validate AST expressions fail-fast BEFORE looping rows (never swallow AST \`ValueError\` inside a row loop), block path traversal/\`..\`/absolute targets outside \`base_dir\`, and ensure \`target.parent.mkdir(parents=True, exist_ok=True)\` for valid nested paths.
+First-pass invariants for transactional/cache/query/persistence code:
+1. Decimal/Finite: check \`d.is_finite()\` BEFORE comparisons (\`NaN\`/\`Inf\` -> \`ValueError\`); \`transfer > 0\`, \`credit >= 0\` finite.
+2. Monotonic WAL: sequence strictly increases across appends/restarts/compaction (\`seq >= prior_max_seq\`); tolerate & truncate torn tails.
+3. Concurrency/Idempotency: deterministic lock ordering + self-transfer no-op; per-key singleflight; reject same \`idempotency_key\` with mismatched payload (\`ValueError\`); restore on replay.
+4. Query/Paths: validate AST fail-fast BEFORE row loop; confine exports inside \`base_dir\` (block \`..\`/abs) and \`target.parent.mkdir(parents=True, exist_ok=True)\`.
 </opengravity-edge-case-invariants>`;
 
 export async function setupAntigravityEngine(ctx: any) {
@@ -1024,6 +1185,32 @@ export async function setupAntigravityEngine(ctx: any) {
     // Non-fatal
   }
 
+  // 2b. Native v2.4+ tool.hook("execute.after") read-less test output summarizer (preserves all errors/tracebacks)
+  try {
+    await ctx?.tool?.hook?.("execute.after", async (ev: any) => {
+      try {
+        const toolName = String(ev?.tool ?? "").toLowerCase();
+        if (toolName !== "shell" && toolName !== "bash") return;
+        const cmd = String(ev?.input?.command ?? ev?.args?.command ?? "");
+        if (typeof ev?.output === "string") {
+          const r = summarizeTestOutput(cmd, ev.output);
+          if (r.compressed) ev.output = r.text;
+        } else if (ev?.output && typeof ev.output.output === "string") {
+          const r = summarizeTestOutput(cmd, ev.output.output);
+          if (r.compressed) ev.output.output = r.text;
+        } else if (ev?.result && typeof ev.result.output === "string") {
+          const r = summarizeTestOutput(cmd, ev.result.output);
+          if (r.compressed) ev.result.output = r.text;
+        } else if (typeof ev?.result === "string") {
+          const r = summarizeTestOutput(cmd, ev.result);
+          if (r.compressed) ev.result = r.text;
+        }
+      } catch {}
+    });
+  } catch {
+    // Non-fatal
+  }
+
   // 3. Auto-ground WORKSPACE_STATE.md, Hermes Auto-Learn & auto-failover via v2.4.5 AsyncIterable event stream
   const abortController = new AbortController();
   const dir = ctx?.location?.directory;
@@ -1057,23 +1244,24 @@ export async function setupAntigravityEngine(ctx: any) {
 
     if (!groundedSessions.has(sessionID) && (type.startsWith("session.") || type.startsWith("message."))) {
       groundedSessions.add(sessionID);
-      const autoSkills = detectWorkspaceSkills(dir);
-      if (autoSkills.length) {
-        if (!sessionSkills.has(sessionID)) sessionSkills.set(sessionID, new Set());
-        for (const sk of autoSkills) sessionSkills.get(sessionID)!.add(sk);
-      }
+      const isSub = await isSubagentSession(sessionID, data, ctx);
       const blocks: string[] = [];
       const inlineText = typeof data?.text === "string" && data.text.trim() ? data.text.trim() : "";
       const firstMsg = inlineText ? { key: `${sessionID}:inline`, text: inlineText } : await getLatestUserMessageText(sessionID);
-      const brainBlock = await buildLivingBrainBlock(dir, sessionID, firstMsg?.text);
+      const brainBlock = await buildLivingBrainBlock(dir, sessionID, firstMsg?.text, isSub);
       if (brainBlock) blocks.push(brainBlock);
-      if (autoSkills.length) {
-        blocks.push(
-          `<auto-skill-routing>Detected workspace domain skills: ${autoSkills.join(", ")}. Automatically invoke the \`skill\` tool for the matching skill(s) before coding/rendering without waiting for the user to type a slash command.</auto-skill-routing>`
-        );
+      if (!isSub) {
+        const autoSkills = detectWorkspaceSkills(dir);
+        if (autoSkills.length) {
+          if (!sessionSkills.has(sessionID)) sessionSkills.set(sessionID, new Set());
+          for (const sk of autoSkills) sessionSkills.get(sessionID)!.add(sk);
+          blocks.push(
+            `<auto-skill-routing>Detected workspace domain skills: ${autoSkills.join(", ")}. Automatically invoke the \`skill\` tool for the matching skill(s) before coding/rendering without waiting for the user to type a slash command.</auto-skill-routing>`
+          );
+        }
       }
       blocks.push(EDGE_CASE_INVARIANT_NOTICE);
-      if (wsState) {
+      if (!isSub && wsState) {
         blocks.push(`<workspace-state source=".agents/WORKSPACE_STATE.md">\n${wsState}\n</workspace-state>`);
       }
       if (blocks.length) {
@@ -1215,12 +1403,13 @@ export async function setupAntigravityEngine(ctx: any) {
         });
       } catch {}
 
-      const freshWs = readWorkspaceState(dir);
-      const freshBrain = await buildLivingBrainBlock(dir, sessionID);
+      const isSubCompact = await isSubagentSession(sessionID, data, ctx);
+      const freshWs = isSubCompact ? null : readWorkspaceState(dir);
+      const freshBrain = await buildLivingBrainBlock(dir, sessionID, undefined, isSubCompact);
       const activeSkills = Array.from(sessionSkills.get(sessionID) ?? []);
       const refreshedBlocks: string[] = [];
       if (freshBrain) refreshedBlocks.push(freshBrain);
-      if (activeSkills.length) {
+      if (!isSubCompact && activeSkills.length) {
         refreshedBlocks.push(
           `<auto-skill-routing>Detected workspace domain skills: ${activeSkills.join(", ")}. Automatically invoke the \`skill\` tool for the matching skill(s) before coding/rendering without waiting for the user to type a slash command.</auto-skill-routing>`
         );
