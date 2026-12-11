@@ -18,13 +18,22 @@ ROOT = Path(__file__).resolve().parent.parent
 
 SECRET_PATTERNS = [
     re.compile(r"nvapi-[A-Za-z0-9_-]{20,}"),
-    re.compile(r"ghp_[A-Za-z0-9]{20,}"),
+    re.compile(r"gh[po]_[A-Za-z0-9]{20,}"),
     re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
     re.compile(r"sk-(?:proj|ant|live)-[A-Za-z0-9_-]{12,}"),
     re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
-    re.compile(r"(?:C:\\\\?Users\\\\|/Users/|/home/)hando(?:[/\\\\]|$)", re.I),
-    re.compile(r"22518241023"),
-    re.compile(r"Data_Lokal", re.I),
+    re.compile(r"AKIA[0-9A-Z]{16}"),
+    re.compile(
+        r"(?:[A-Z]:\\{1,2}Users\\{1,2}|/Users/|/home/)"
+        r"(?![<$%\{]|(?:your|user|username|example|demo|runner|vscode)\b)"
+        r"[A-Za-z0-9._-]{2,}(?:[/\\]|$)",
+        re.I,
+    ),
+    re.compile(
+        r"\b[D-Z]:\\{1,2}(?!My[ _]Projects\b|proj\b|work\b|demo\b)[A-Za-z0-9_ .-]{3,}\\{1,2}",
+        re.I,
+    ),
+    re.compile(r"\(\d{8,12}\)"),
 ]
 
 
