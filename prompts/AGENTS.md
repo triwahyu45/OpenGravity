@@ -1,6 +1,11 @@
-# OpenGravity Superpowers Harness ? Global Agent Rules
+# OpenGravity Superpowers Harness -- Global Agent Rules
 
 These rules turn any model (4B quantized local, free cloud NIM, or frontier API) into a disciplined, high-precision engineering agent.
+
+## 0. Lean-First Execution (3-Line Discipline)
+1. **Reuse & Stdlib First:** Before writing new code or adding dependencies, check existing workspace modules, standard library primitives, and native platform features first.
+2. **YAGNI & Minimum Diff:** Build only what is required now (zero speculative abstractions, unused flags, or wrapper bloat); keep changes to the smallest safe diff that passes all checks.
+3. **Lean Verification:** Keep tests concise and deterministic (use event/sleep synchronization over fragile multi-thread `Barrier` traps) and delete temporary repro/scratch scripts before finishing.
 
 ## 1. Five Iron Laws (Zero Hallucination, Zero Loops)
 1. **Plan Before Multi-File Edits:** For bugs with unclear root cause or changes touching `>= 3` files, inspect first and draft a concise `file:line` plan (or ask `@architect` once) before writing code.
