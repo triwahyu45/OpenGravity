@@ -170,12 +170,69 @@ function getGitDiffStat(workspace) {
       windowsHide: true,
     });
     return {
-      status_short: (r.stdout || "").trim().slice(0, 1200),
-      diff_stat: (d.stdout || "").trim().slice(0, 1200),
+      status_short: (r.stdout || "").trim().slice(0, 900),
+      diff_stat: (d.stdout || "").trim().slice(0, 900),
     };
   } catch {
     return null;
   }
+}
+
+function clampText(text, maxChars) {
+  const s = String(text || "");
+  if (s.length <= maxChars) return s;
+  const omitted = s.length - maxChars;
+  return `${s.slice(0, maxChars)}\n... [trimmed ${omitted} chars for lean permanent chat]`;
+}
+
+function composeDispatchBrief(args = {}) {
+  const parts = [String(args.brief || "").trim()];
+  if (Array.isArray(args.files_hint) && args.files_hint.length > 0) {
+    const cleanFiles = args.files_hint.map((f) => String(f || "").trim()).filter(Boolean).slice(0, 20);
+    if (cleanFiles.length > 0) {
+      parts.push(`TARGET FILES:\n- ${cleanFiles.join("\n- ")}`);
+    }
+  }
+  if (args.constraints && String(args.constraints).trim()) {
+    parts.push(`CONSTRAINTS & INVARIANTS:\n${String(args.constraints).trim()}`);
+  }
+  if (args.pass_criteria && String(args.pass_criteria).trim()) {
+    parts.push(`PASS CRITERIA (MUST VERIFY BEFORE FINISHING):\n${String(args.pass_criteria).trim()}`);
+  }
+  return parts.filter(Boolean).join("\n\n");
+}
+
+function compactBridgePayload(payload, maxReplyChars = 1800) {
+  if (!payload || typeof payload !== "object") return payload;
+  const limit = Math.max(400, Math.min(8000, Number(maxReplyChars) || 1800));
+  const out = { ...payload };
+  if (out.reply && typeof out.reply === "object") {
+    const rep = { ...out.reply };
+    if (typeof rep.last_reply === "string") {
+      rep.last_reply = clampText(rep.last_reply, limit);
+    }
+    if (Array.isArray(rep.new_errors)) {
+      const totalErrs = rep.new_errors.length;
+      rep.new_errors = rep.new_errors.slice(0, 6).map((e) =>
+        e && typeof e === "object"
+          ? { ...e, err: clampText(e.err || "", 200) }
+          : clampText(e, 200)
+      );
+      if (totalErrs > 6) rep.new_errors_truncated = totalErrs - 6;
+    }
+    if (Array.isArray(rep.changed_files) && rep.changed_files.length > 25) {
+      rep.changed_files_total = rep.changed_files.length;
+      rep.changed_files = rep.changed_files.slice(0, 25);
+    }
+    out.reply = rep;
+  }
+  if (out.git && typeof out.git === "object") {
+    out.git = {
+      status_short: clampText(out.git.status_short || "", 900),
+      diff_stat: clampText(out.git.diff_stat || "", 900),
+    };
+  }
+  return out;
 }
 
 function promoteRuleToAgentsMd(opencodeDir, topic, verifiedFix) {
@@ -362,13 +419,16 @@ const TOOL_DEFS = [
   {
     name: "opencode_dispatch",
     description:
-      "Compound tool: launch or reuse a permanent OpenCode V2 session in workspace, auto-compact if long, send task brief, reactively wait for completion, and return reply + errors + git diff summary (0 polling turns).",
+      "Compound tool: launch or reuse a permanent OpenCode V2 session in workspace, auto-compact if long, send structured brief (with pass_criteria/constraints/files_hint), reactively wait for completion, and return lean trimmed reply + errors + git diff summary (0 polling turns).",
     inputSchema: {
       type: "object",
       properties: {
         workspace: { type: "string", description: "Absolute path to the target project workspace." },
         title: { type: "string", description: "Permanent session title matching the current task/chat." },
-        brief: { type: "string", description: "Complete task scope, edge-case invariants, and verification command." },
+        brief: { type: "string", description: "Core task scope and objective." },
+        pass_criteria: { type: "string", description: "Exact verifiable pass criteria or test command(s) that must exit 0." },
+        constraints: { type: "string", description: "Hard constraints, edge-case invariants, or forbidden edits (e.g. keep public API, do not edit smoke tests)." },
+        files_hint: { type: "array", items: { type: "string" }, description: "Optional list of target files/modules to prioritize." },
         agent: { type: "string", description: "OpenCode agent ID (default: build)." },
         model: { type: "string", description: "Optional provider/model#variant override." },
         out_dir: { type: "string", description: "Optional handoff subfolder (omitted when no_handoff=true)." },
@@ -377,6 +437,7 @@ const TOOL_DEFS = [
         wait: { type: "boolean", description: "Wait reactively until OpenCode finishes (default: true)." },
         timeout: { type: "integer", description: "Max wait seconds (default: 600)." },
         include_git_diff: { type: "boolean", description: "Append compact git status/diff --stat summary (default: true)." },
+        max_reply_chars: { type: "integer", description: "Max characters to keep in reply.last_reply for lean permanent chats (default: 1800, range: 400..8000)." },
       },
       required: ["workspace", "title", "brief"],
     },
@@ -384,7 +445,7 @@ const TOOL_DEFS = [
   {
     name: "opencode_steer",
     description:
-      "Compound tool: send surgical Antigravity audit corrections into an OpenCode session, wait for fix completion, and automatically distill verified lessons into OpenCode's Living Brain (lessons.jsonl, source=antigravity-supervisor) on clean success.",
+      "Compound tool: send fast-path surgical Antigravity audit corrections into an OpenCode session (skips redundant @auditor re-review by default), wait for fix completion, return lean output, and automatically distill verified lessons into lessons.jsonl on clean root success.",
     inputSchema: {
       type: "object",
       properties: {
@@ -393,9 +454,12 @@ const TOOL_DEFS = [
         message: { type: "string", description: "Concise audit correction (prefer 'Salah: ... Harusnya: ...' or 'Mistake: ... Fix: ...')." },
         teach_topic: { type: "string", description: "Optional kebab-case topic slug for the auto-captured teacher lesson." },
         no_teach: { type: "boolean", description: "Set true to skip auto-capturing into lessons.jsonl." },
+        surgical: { type: "boolean", description: "Fast-path surgical fix mode (default: true): apply targeted edit + run verification tests to exit 0 without full @auditor re-review." },
+        full_audit: { type: "boolean", description: "Set true to force full @auditor re-review after steering (overrides surgical; default: false)." },
         delivery: { type: "string", enum: ["steer", "queue"], description: "Delivery mode (default: steer)." },
         wait: { type: "boolean", description: "Wait reactively for OpenCode's revision reply (default: true)." },
         timeout: { type: "integer", description: "Max wait seconds (default: 360)." },
+        max_reply_chars: { type: "integer", description: "Max characters to keep in reply.last_reply for lean permanent chats (default: 1800, range: 400..8000)." },
       },
       required: ["workspace", "session", "message"],
     },
@@ -469,7 +533,8 @@ async function handleToolCall(name, args = {}) {
     if (!args.workspace || !args.title || !args.brief) {
       return { isError: true, text: "workspace, title, and brief are required." };
     }
-    const cliArgs = ["launch", "--workspace", String(args.workspace), "--title", String(args.title), "--brief", String(args.brief)];
+    const fullBrief = composeDispatchBrief(args);
+    const cliArgs = ["launch", "--workspace", String(args.workspace), "--title", String(args.title), "--brief", fullBrief];
     if (args.agent) cliArgs.push("--agent", String(args.agent));
     if (args.model) cliArgs.push("--model", String(args.model));
     if (args.no_handoff !== false) {
@@ -489,7 +554,8 @@ async function handleToolCall(name, args = {}) {
       const diff = getGitDiffStat(String(args.workspace));
       if (diff) payload.git = diff;
     }
-    return { isError: false, text: redactSecrets(JSON.stringify(payload, null, 2)) };
+    const lean = compactBridgePayload(payload, args.max_reply_chars);
+    return { isError: false, text: redactSecrets(JSON.stringify(lean, null, 2)) };
   }
 
   if (name === "opencode_steer") {
@@ -503,6 +569,11 @@ async function handleToolCall(name, args = {}) {
       "--message", String(args.message),
       "--delivery", args.delivery === "queue" ? "queue" : "steer",
     ];
+    if (args.full_audit === true || args.surgical === false) {
+      cliArgs.push("--full-audit");
+    } else {
+      cliArgs.push("--surgical");
+    }
     if (args.teach_topic) cliArgs.push("--teach-topic", String(args.teach_topic));
     if (args.no_teach) cliArgs.push("--no-teach");
     const doWait = args.wait !== false;
@@ -511,7 +582,8 @@ async function handleToolCall(name, args = {}) {
 
     const res = await runBridgeAsync(cliArgs, (timeoutS + 30) * 1000);
     if (!res.ok) return { isError: true, text: JSON.stringify(res, null, 2) };
-    return { isError: false, text: redactSecrets(JSON.stringify(res.data, null, 2)) };
+    const lean = compactBridgePayload(res.data || {}, args.max_reply_chars);
+    return { isError: false, text: redactSecrets(JSON.stringify(lean, null, 2)) };
   }
 
   if (name === "opencode_teach") {

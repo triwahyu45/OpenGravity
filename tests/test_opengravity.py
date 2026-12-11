@@ -517,11 +517,15 @@ console.log("AUTO_CONTINUATION_OK");
             resps = {obj["id"]: obj for obj in (json.loads(l) for l in p1.stdout.splitlines() if l.strip())}
             self.assertEqual(resps[1]["result"]["serverInfo"]["name"], "opengravity")
 
-            tool_names = {t["name"] for t in resps[2]["result"]["tools"]}
+            tool_map = {t["name"]: t for t in resps[2]["result"]["tools"]}
             self.assertEqual(
-                tool_names,
+                set(tool_map.keys()),
                 {"opencode_dispatch", "opencode_steer", "opencode_teach", "opencode_control", "opencode_sync_standalone"},
             )
+            dispatch_props = set(tool_map["opencode_dispatch"]["inputSchema"]["properties"].keys())
+            self.assertTrue({"pass_criteria", "constraints", "files_hint", "max_reply_chars"}.issubset(dispatch_props))
+            steer_props = set(tool_map["opencode_steer"]["inputSchema"]["properties"].keys())
+            self.assertTrue({"surgical", "full_audit", "max_reply_chars"}.issubset(steer_props))
 
             teach_out = json.loads(resps[3]["result"]["content"][0]["text"])
             self.assertTrue(teach_out["saved"])
@@ -563,6 +567,158 @@ console.log("AUTO_CONTINUATION_OK");
             self.assertIn("Content-Length:", out2)
             body = out2.split("\r\n\r\n", 1)[1]
             self.assertEqual(json.loads(body)["id"], 99)
+
+    def test_v021_structured_dispatch_compact_output_and_surgical_steer(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            ws_dir = tdp / "ws"
+            ws_dir.mkdir(parents=True, exist_ok=True)
+            stub_bridge = tdp / "stub_bridge.py"
+            stub_bridge.write_text(
+                '''import json, sys
+args = sys.argv[1:]
+cmd = args[0] if args else ""
+out = {
+    "ok": True,
+    "action": cmd,
+    "received_args": args,
+    "reply": {
+        "state": "succeeded",
+        "elapsed_s": 5.0,
+        "last_reply": "A" * 5000,
+        "new_errors": [{"seq": i, "err": "E" * 400} for i in range(10)],
+        "changed_files": [f"file_{i}.py" for i in range(35)],
+    },
+}
+print(json.dumps(out))
+''',
+                encoding="utf-8",
+            )
+            env = dict(os.environ)
+            env["PYTHONIOENCODING"] = "utf-8"
+            env["OPENGRAVITY_BRIDGE_PATH"] = str(stub_bridge)
+            reqs = [
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
+                {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "opencode_dispatch",
+                        "arguments": {
+                            "workspace": str(ws_dir),
+                            "title": "Permanent Chat",
+                            "brief": "Fix rate limiter",
+                            "files_hint": ["src/rate_limiter.py"],
+                            "constraints": "Keep public API intact",
+                            "pass_criteria": "python -m unittest exits 0",
+                            "max_reply_chars": 500,
+                            "include_git_diff": False,
+                        },
+                    },
+                },
+                {
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "opencode_steer",
+                        "arguments": {
+                            "workspace": str(ws_dir),
+                            "session": "ses_demo",
+                            "message": "Salah: x. Harusnya: y.",
+                            "max_reply_chars": 450,
+                        },
+                    },
+                },
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "opencode_steer",
+                        "arguments": {
+                            "workspace": str(ws_dir),
+                            "session": "ses_demo",
+                            "message": "Full audit check",
+                            "full_audit": True,
+                        },
+                    },
+                },
+            ]
+            p = subprocess.run(
+                [node, str(ROOT / "dist" / "mcp-server.mjs")],
+                input="\n".join(json.dumps(r) for r in reqs) + "\n",
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(p.returncode, 0, p.stderr)
+            resps = {obj["id"]: obj for obj in (json.loads(l) for l in p.stdout.splitlines() if l.strip())}
+
+            d_out = json.loads(resps[2]["result"]["content"][0]["text"])
+            d_args = d_out["received_args"]
+            brief_val = d_args[d_args.index("--brief") + 1]
+            self.assertIn("TARGET FILES:\n- src/rate_limiter.py", brief_val)
+            self.assertIn("CONSTRAINTS & INVARIANTS:\nKeep public API intact", brief_val)
+            self.assertIn("PASS CRITERIA (MUST VERIFY BEFORE FINISHING):\npython -m unittest exits 0", brief_val)
+            self.assertIn("trimmed 4500 chars", d_out["reply"]["last_reply"])
+            self.assertEqual(len(d_out["reply"]["new_errors"]), 6)
+            self.assertEqual(d_out["reply"]["new_errors_truncated"], 4)
+            self.assertEqual(len(d_out["reply"]["changed_files"]), 25)
+            self.assertEqual(d_out["reply"]["changed_files_total"], 35)
+
+            s_default = json.loads(resps[3]["result"]["content"][0]["text"])
+            self.assertIn("--surgical", s_default["received_args"])
+            self.assertNotIn("--full-audit", s_default["received_args"])
+            self.assertIn("trimmed 4550 chars", s_default["reply"]["last_reply"])
+
+            s_full = json.loads(resps[4]["result"]["content"][0]["text"])
+            self.assertIn("--full-audit", s_full["received_args"])
+            self.assertNotIn("--surgical", s_full["received_args"])
+
+        # Also verify bridge cmd_steer injects [SURGICAL FAST-PATH] by default and omits on full_audit=True
+        bridge_py = ROOT / "bridge" / "opengravity_bridge.py"
+        check_code = f'''
+import argparse, io, json, sys
+from unittest import mock
+sys.path.insert(0, {str(bridge_py.parent)!r})
+import opengravity_bridge as ob
+
+sent_prompts = []
+def fake_api(cli, method, path, body=None):
+    sent_prompts.append(body["text"])
+    return (True, {{}})
+
+for full_audit in (False, True):
+    args = argparse.Namespace(
+        workspace="/tmp/ws_demo", session="ses_x", message="Salah: a. Harusnya: b.",
+        message_file=None, agent=None, compact_threshold=80, no_auto_compact=True,
+        delivery="steer", out_dir=None, wait=False, timeout=30, no_teach=True,
+        teach_topic=None, surgical=True, full_audit=full_audit,
+    )
+    buf = io.StringIO()
+    with mock.patch.object(ob, "find_opencode_cli", return_value="opencode"), \\
+         mock.patch.object(ob, "ensure_service", return_value={{"service_running": True}}), \\
+         mock.patch.object(ob, "ensure_valid_session_agent", return_value="build"), \\
+         mock.patch.object(ob, "api_call", side_effect=fake_api), \\
+         mock.patch("sys.stdout", buf):
+        ob.cmd_steer(args)
+    res = json.loads(buf.getvalue())
+    assert res["surgical_fast_path"] is (not full_audit)
+
+assert "[SURGICAL FAST-PATH]" in sent_prompts[0]
+assert "[SURGICAL FAST-PATH]" not in sent_prompts[1]
+print("BRIDGE_SURGICAL_OK")
+'''
+        p2 = subprocess.run(["python", "-B", "-c", check_code], capture_output=True, text=True, timeout=20)
+        self.assertEqual(p2.returncode, 0, p2.stderr)
+        self.assertIn("BRIDGE_SURGICAL_OK", p2.stdout)
 
 
 if __name__ == "__main__":

@@ -777,15 +777,22 @@ def cmd_steer(args: argparse.Namespace) -> None:
         enabled=not getattr(args, "no_auto_compact", False),
     )
 
+    is_surgical = bool(getattr(args, "surgical", True)) and not bool(getattr(args, "full_audit", False))
+    surgical_note = (
+        "\n\n[SURGICAL FAST-PATH]: Apply ONLY the targeted fix(es) above, run the relevant verification/test command "
+        "until exit code 0, and reply concisely (<= 5 lines). Skip @architect and full @auditor re-review unless explicitly requested."
+        if is_surgical else ""
+    )
+
     steer_path = None
     if args.out_dir:
         out_dir = Path(ws_native) / args.out_dir
         out_dir.mkdir(parents=True, exist_ok=True)
         steer_path = out_dir / "STEER_FROM_ANTIGRAVITY.md"
-        steer_path.write_text(f"[AUTO-STEERING DARI SUPERVISOR ANTIGRAVITY]\n\n{msg.strip()}\n", encoding="utf-8")
-        prompt = f"[AUTO-STEERING DARI SUPERVISOR ANTIGRAVITY]\n{msg.strip()}\n(Tersimpan juga di `{args.out_dir}/STEER_FROM_ANTIGRAVITY.md`.)"
+        steer_path.write_text(f"[AUTO-STEERING DARI SUPERVISOR ANTIGRAVITY]\n\n{msg.strip()}{surgical_note}\n", encoding="utf-8")
+        prompt = f"[AUTO-STEERING DARI SUPERVISOR ANTIGRAVITY]\n{msg.strip()}{surgical_note}\n(Tersimpan juga di `{args.out_dir}/STEER_FROM_ANTIGRAVITY.md`.)"
     else:
-        prompt = f"[AUTO-STEERING DARI SUPERVISOR ANTIGRAVITY]\n{msg.strip()}"
+        prompt = f"[AUTO-STEERING DARI SUPERVISOR ANTIGRAVITY]\n{msg.strip()}{surgical_note}"
 
     send_ms = int(time.time() * 1000) - 500
     api_call(cli_path, "POST", f"/api/session/{args.session}/prompt", {
@@ -798,6 +805,7 @@ def cmd_steer(args: argparse.Namespace) -> None:
         "workspace": ws_canon,
         "session_id": args.session,
         "delivery": args.delivery,
+        "surgical_fast_path": is_surgical,
         "migrated_agent": migrated_agent,
         "auto_compacted": auto_compacted,
         "steer_file": str(steer_path) if steer_path else None,
@@ -1128,6 +1136,8 @@ def main() -> None:
     p_steer.add_argument("--compact-threshold", type=int, default=AUTO_COMPACT_MSG_THRESHOLD, help=f"Auto-compact when msgs since last compaction >= N (default: {AUTO_COMPACT_MSG_THRESHOLD})")
     p_steer.add_argument("--no-teach", action="store_true", help="Disable auto-capturing supervisor correction into lessons.jsonl")
     p_steer.add_argument("--teach-topic", default=None, help="Explicit topic slug for auto-captured teacher lesson")
+    p_steer.add_argument("--surgical", action="store_true", default=True, help="Fast-path surgical fix mode (default: enabled; skips redundant @auditor re-review)")
+    p_steer.add_argument("--full-audit", action="store_true", help="Force full @auditor re-review after steering (disables surgical fast-path)")
     p_steer.set_defaults(func=cmd_steer)
 
     p_teach = sub.add_parser("teach", help="Save a verified Antigravity supervisor lesson into OpenCode Living Brain (0 OpenCode turns)")

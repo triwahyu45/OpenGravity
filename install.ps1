@@ -63,7 +63,15 @@ if (-not $PluginOnly) {
 
 if ($WithAntigravity -or $PluginOnly) {
     $AgyPlugin = Join-Path $HOME ".gemini\config\plugins\opengravity"
-    if (Test-Path $AgyPlugin) { Remove-Item -Recurse -Force $AgyPlugin }
+    if (Test-Path $AgyPlugin) {
+        try {
+            Remove-Item -Recurse -Force $AgyPlugin -ErrorAction Stop
+        } catch {
+            Write-Host "[INFO] $AgyPlugin is in use by Antigravity; updating plugin files in-place." -ForegroundColor Yellow
+            $staleAgyRules = Join-Path $AgyPlugin "rules\antigravity"
+            if (Test-Path $staleAgyRules) { Remove-Item -Recurse -Force $staleAgyRules -ErrorAction SilentlyContinue }
+        }
+    }
     New-Item -ItemType Directory -Path $AgyPlugin -Force | Out-Null
     foreach ($item in @("plugin.json", "hooks.json", "mcp_config.json", "LICENSE", "README.md")) {
         $p = Join-Path $RepoRoot $item
@@ -71,7 +79,11 @@ if ($WithAntigravity -or $PluginOnly) {
     }
     foreach ($dirName in @("assets", "dist", "bridge", "plugins", "presets", "prompts", "commands", "skills", "agents")) {
         $d = Join-Path $RepoRoot $dirName
-        if (Test-Path $d) { Copy-Item $d (Join-Path $AgyPlugin $dirName) -Recurse -Force }
+        if (Test-Path $d) {
+            $dstDir = Join-Path $AgyPlugin $dirName
+            New-Item -ItemType Directory -Path $dstDir -Force | Out-Null
+            Copy-Item (Join-Path $d "*") $dstDir -Recurse -Force
+        }
     }
     $PluginRulesSrc = Join-Path $RepoRoot "rules\AGENTS.md"
     if (Test-Path $PluginRulesSrc) {

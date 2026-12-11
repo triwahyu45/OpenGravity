@@ -1,7 +1,7 @@
 {
   "name": "opengravity",
   "displayName": "OpenGravity",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Full Antigravity control over OpenCode V2 ($0 NIM / local Ollama) via low-token compound MCP tools, SessionStart harness auto-sync, and closed-loop Teacher-Student distillation that continuously improves standalone OpenCode.",
   "logo": "assets/logo.svg",
   "author": {
