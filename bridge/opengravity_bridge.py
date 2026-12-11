@@ -809,7 +809,11 @@ def cmd_steer(args: argparse.Namespace) -> None:
         should_capture = True
         if args.wait:
             rep = result.get("reply") or {}
-            should_capture = (rep.get("state") == "succeeded") and (len(rep.get("new_errors") or []) == 0)
+            root_errors = [
+                e for e in (rep.get("new_errors") or [])
+                if not (isinstance(e, dict) and e.get("is_subagent") is True)
+            ]
+            should_capture = (rep.get("state") == "succeeded") and (len(root_errors) == 0)
         if should_capture:
             cand = extract_steer_lesson(msg, workspace=ws_canon, topic_override=getattr(args, "teach_topic", None))
             if cand:

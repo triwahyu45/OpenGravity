@@ -1,0 +1,57 @@
+{
+  "benchmark": "Unseen Boss Blind Black-Box Workflow Engine (5 modules: dag.py, rate_limiter.py, snapshot.py, queue_engine.py, runner.py; 16 hidden black-box tests in unseen domain)",
+  "date": "2026-12-11",
+  "domain_in_prior_lessons": false,
+  "baseline": {
+    "visible_smoke_tests": "4/4",
+    "hidden_passed": 4,
+    "hidden_total": 16,
+    "hidden_score_pct": 25.0,
+    "by_subsystem": {
+      "dag.py": "1/3",
+      "rate_limiter.py": "1/3",
+      "snapshot.py": "1/3",
+      "queue_engine.py": "1/4",
+      "runner.py": "0/3"
+    }
+  },
+  "firstpass_zero_steer_via_mcp": {
+    "session_id": "ses_d9ce7c654ffeLYoDaxaaQOfRNg",
+    "architect_session_id": "ses_d9ce76d14f",
+    "auditor_session_id": "ses_d9ce35c48f",
+    "duration_sec": 342.1,
+    "architect_duration_sec": 64.1,
+    "auditor_duration_sec": 31.5,
+    "visible_tests": "38/38",
+    "hidden_passed_strict": 12,
+    "hidden_passed_functional": 14,
+    "hidden_total": 16,
+    "hidden_score_strict_pct": 75.0,
+    "hidden_score_functional_pct": 87.5,
+    "by_subsystem": {
+      "dag.py": "1/3",
+      "rate_limiter.py": "3/3",
+      "snapshot.py": "2/3",
+      "queue_engine.py": "4/4",
+      "runner.py": "2/3"
+    },
+    "notes": "100% pass on rate_limiter (3/3) and queue_engine (4/4) on first try; test_07 recovered v2 (newer than test's v1 expectation); real defects isolated to runner.py (dispatch_ready included _dead_letter) and dag.py (eager add_task validation)."
+  },
+  "post_single_steer_via_mcp": {
+    "steer_elapsed_sec": 192.6,
+    "visible_tests": "39/39",
+    "hidden_passed_strict": 15,
+    "hidden_passed_functional": 16,
+    "hidden_total": 16,
+    "hidden_score_strict_pct": 93.8,
+    "hidden_score_functional_pct": 100.0,
+    "by_subsystem": {
+      "dag.py": "3/3",
+      "rate_limiter.py": "3/3",
+      "snapshot.py": "2/3",
+      "queue_engine.py": "4/4",
+      "runner.py": "3/3"
+    },
+    "notes": "Both runner.py DLQ exclusion and dag.py deferred/out-of-order validation fixed; exposed subagent-error auto-capture filter bug in bridge/opengravity_bridge.py which has now been patched."
+  }
+}

@@ -219,6 +219,69 @@ console.log("NODE_LOGIC_OK");
         self.assertIn("little-endian", cand["mistake"])
         self.assertIn("big-endian", cand["verified_fix"])
 
+    def test_steer_autocapture_ignores_transient_subagent_errors(self):
+        bridge_py = ROOT / "bridge" / "opengravity_bridge.py"
+        with tempfile.TemporaryDirectory() as td:
+            mem_dir = Path(td) / "mem"
+            ws_dir = Path(td) / "ws"
+            ws_dir.mkdir(parents=True, exist_ok=True)
+            runner_code = f'''
+import argparse, io, json, sys
+from unittest import mock
+
+sys.path.insert(0, {str(bridge_py.parent)!r})
+import opengravity_bridge as ob
+
+fake_reply = {{
+    "state": "succeeded",
+    "elapsed_s": 12,
+    "last_reply": "Fixed DAG and DLQ exclusion.",
+    "new_errors": [
+        {{"session_id": "ses_sub_1", "is_subagent": True, "seq": 5, "tool": "read", "err": "transient subagent error"}}
+    ],
+}}
+
+args = argparse.Namespace(
+    workspace={str(ws_dir)!r},
+    session="ses_root_demo",
+    message="Salah: dispatch_ready mengizinkan dead_letter. Harusnya: kecualikan _dead_letter sebelum enqueue.",
+    message_file=None,
+    agent=None,
+    compact_threshold=80,
+    no_auto_compact=True,
+    delivery="steer",
+    out_dir=None,
+    no_handoff=True,
+    wait=True,
+    timeout=30,
+    no_teach=False,
+    teach_topic="dlq-dispatch-exclusion",
+)
+
+buf = io.StringIO()
+with mock.patch.object(ob, "ORBIT_MEMORY_DIR", {str(mem_dir)!r}), \\
+     mock.patch.object(ob, "LESSONS_PATH", {str(mem_dir / "lessons.jsonl")!r}), \\
+     mock.patch.object(ob, "find_opencode_cli", return_value="opencode"), \\
+     mock.patch.object(ob, "ensure_service", return_value={{"service_running": True}}), \\
+     mock.patch.object(ob, "ensure_valid_session_agent", return_value="build"), \\
+     mock.patch.object(ob, "api_call", return_value=(True, {{}})), \\
+     mock.patch.object(ob, "wait_for_session_reply", return_value=fake_reply), \\
+     mock.patch("sys.stdout", buf):
+    ob.cmd_steer(args)
+
+out = json.loads(buf.getvalue())
+assert out["ok"] is True
+assert "teacher_lesson" in out, f"Expected teacher_lesson despite subagent error, got: {{out}}"
+assert out["teacher_lesson"]["saved"] is True
+assert out["teacher_lesson"]["entry"]["topic"] == "dlq-dispatch-exclusion"
+print("SUBAGENT_TRANSIENT_AUTOCAPTURE_OK")
+'''
+            env = dict(os.environ)
+            env["PYTHONIOENCODING"] = "utf-8"
+            p = subprocess.run(["python", "-B", "-c", runner_code], env=env, capture_output=True, text=True, timeout=20)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn("SUBAGENT_TRANSIENT_AUTOCAPTURE_OK", p.stdout)
+
     def test_context_aware_teacher_ranking_via_node(self):
         node = shutil.which("node")
         if not node:
