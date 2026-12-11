@@ -795,6 +795,19 @@ async function getSessionIdleContext(
   }
 }
 
+
+// ============================================================================
+// OpenGravity v4 Edge-Case Invariant Guard (First-Pass Coverage)
+// ============================================================================
+
+const EDGE_CASE_INVARIANT_NOTICE = `<opengravity-edge-case-invariants>
+When designing or hardening transactional, caching, query, or persistence code, cover these invariants on the first pass:
+1. Decimal & Finite Check: Validate \`d.is_finite()\` BEFORE any numeric comparison (\`NaN\`/\`Inf\` must raise \`ValueError\`, never \`decimal.InvalidOperation\`). Enforce explicit zero-amount policy (\`transfer\` strictly \`> 0\`; \`credit\` allows \`0.0\` as no-op only if non-negative & finite).
+2. Monotonic Sequence: Keep WAL/event sequence numbers strictly monotonic across appends, restarts, and compactions (\`seq >= prior_max_seq\`).
+3. Idempotency Payload Mismatch: When reusing an existing \`idempotency_key\` with a different payload/amount/accounts, raise \`ValueError\` instead of silently returning a mismatched cached response; restore idempotency & history on replay.
+4. Safe Query & Nested Export: Validate AST expressions fail-fast BEFORE looping rows (never swallow AST \`ValueError\` inside a row loop), block path traversal/\`..\`/absolute targets outside \`base_dir\`, and ensure \`target.parent.mkdir(parents=True, exist_ok=True)\` for valid nested paths.
+</opengravity-edge-case-invariants>`;
+
 export async function setupAntigravityEngine(ctx: any) {
   const circuitMap = new Map<string, CircuitEntry>();
   const failoverCounts = new Map<string, number>();
@@ -1059,6 +1072,7 @@ export async function setupAntigravityEngine(ctx: any) {
           `<auto-skill-routing>Detected workspace domain skills: ${autoSkills.join(", ")}. Automatically invoke the \`skill\` tool for the matching skill(s) before coding/rendering without waiting for the user to type a slash command.</auto-skill-routing>`
         );
       }
+      blocks.push(EDGE_CASE_INVARIANT_NOTICE);
       if (wsState) {
         blocks.push(`<workspace-state source=".agents/WORKSPACE_STATE.md">\n${wsState}\n</workspace-state>`);
       }
@@ -1211,6 +1225,7 @@ export async function setupAntigravityEngine(ctx: any) {
           `<auto-skill-routing>Detected workspace domain skills: ${activeSkills.join(", ")}. Automatically invoke the \`skill\` tool for the matching skill(s) before coding/rendering without waiting for the user to type a slash command.</auto-skill-routing>`
         );
       }
+      refreshedBlocks.push(EDGE_CASE_INVARIANT_NOTICE);
       if (freshWs) {
         refreshedBlocks.push(`<workspace-state source=".agents/WORKSPACE_STATE.md">\n${freshWs}\n</workspace-state>`);
       }

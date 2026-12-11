@@ -289,5 +289,209 @@ console.log("AUTO_CONTINUATION_OK");
         self.assertIn("AUTO_CONTINUATION_OK", p.stdout)
 
 
+
+    def test_v4_edge_case_invariants_configured(self):
+        nim = json.loads((ROOT / "presets" / "nvidia-nim-3lane.json").read_text(encoding="utf-8"))
+        arch_prompt = nim["agent"]["architect"]["prompt"]
+        build_prompt = nim["agent"]["build"]["prompt"]
+        for req in ["is_finite", "monotonic", "idempotency", "AST"]:
+            self.assertIn(req.lower(), arch_prompt.lower(), f"Missing {req} in architect prompt")
+            self.assertIn(req.lower(), build_prompt.lower(), f"Missing {req} in build prompt")
+        ts = (ROOT / "plugins" / "opengravity-harness.ts").read_text(encoding="utf-8")
+        self.assertIn("opengravity-edge-case-invariants", ts)
+        self.assertIn("blocks.push(EDGE_CASE_INVARIANT_NOTICE)", ts)
+        self.assertIn("refreshedBlocks.push(EDGE_CASE_INVARIANT_NOTICE)", ts)
+
+    def test_antigravity_plugin_manifest_and_structure(self):
+        for rel in [
+            "plugin.json",
+            "hooks.json",
+            "mcp_config.json",
+            "assets/logo.svg",
+            "dist/mcp-server.mjs",
+            "dist/session-start.mjs",
+            "rules/AGENTS.md",
+            "skills/opengravity-orchestrator/SKILL.md",
+            "agents/opencode_auditor.md",
+        ]:
+            self.assertTrue((ROOT / rel).is_file(), f"Missing Antigravity plugin file: {rel}")
+
+        pj = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(pj["name"], "opengravity")
+        self.assertTrue((ROOT / pj["logo"]).is_file())
+
+        hj = json.loads((ROOT / "hooks.json").read_text(encoding="utf-8"))
+        self.assertIn("opengravity-session-start", hj)
+        self.assertIn("SessionStart", hj["opengravity-session-start"])
+
+        mc = json.loads((ROOT / "mcp_config.json").read_text(encoding="utf-8"))
+        srv = mc["mcpServers"]["opengravity"]
+        self.assertEqual(srv["command"], "node")
+        self.assertIn("${PLUGIN_ROOT}/dist/mcp-server.mjs", srv["args"])
+        expected_tools = {
+            "opencode_dispatch",
+            "opencode_steer",
+            "opencode_teach",
+            "opencode_control",
+            "opencode_sync_standalone",
+        }
+        self.assertEqual(set(srv["tools"].keys()), expected_tools)
+        for tname in expected_tools:
+            self.assertTrue(srv["tools"][tname].get("eager"), f"{tname} should be eager")
+
+    def test_session_start_hook_isolated(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        with tempfile.TemporaryDirectory() as td:
+            oc_dir = Path(td) / "opencode"
+            oc_dir.mkdir(parents=True, exist_ok=True)
+            og_home = Path(td) / "opengravity"
+            env = dict(os.environ)
+            env["OPENGRAVITY_OPENCODE_DIR"] = str(oc_dir)
+            env["ORBIT_MEMORY_DIR"] = str(oc_dir / "local-memory")
+            env["OPENGRAVITY_HOME"] = str(og_home)
+            env["ORBIT_OPENCODE_PORT"] = "59991"
+
+            p = subprocess.run(
+                [node, str(ROOT / "dist" / "session-start.mjs")],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertEqual(p.returncode, 0, p.stderr)
+            out = json.loads(p.stdout)
+            msg = out["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("OpenGravity", msg)
+            self.assertIn("opencode_dispatch", msg)
+            self.assertTrue((og_home / "bridge" / "opengravity_bridge.py").is_file())
+            self.assertTrue((oc_dir / "plugins" / "opengravity-harness.ts").is_file())
+
+    def test_mcp_server_ndjson_and_content_length_compound_tools(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        fake_secret = "nvapi-" + ("Z9y8X7w6V5" * 4)
+
+        with tempfile.TemporaryDirectory() as td:
+            oc_dir = Path(td) / "opencode"
+            og_home = Path(td) / "opengravity"
+            env = dict(os.environ)
+            env["OPENGRAVITY_OPENCODE_DIR"] = str(oc_dir)
+            env["ORBIT_MEMORY_DIR"] = str(oc_dir / "local-memory")
+            env["OPENGRAVITY_HOME"] = str(og_home)
+            env["ORBIT_OPENCODE_PORT"] = "59992"
+
+            # 1. NDJSON batch test: initialize -> tools/list -> opencode_teach (with secret + promote) -> opencode_control(lessons) -> opencode_sync_standalone
+            ndjson_reqs = [
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
+                {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                {
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "opencode_teach",
+                        "arguments": {
+                            "topic": "mcp-secret-redaction-check",
+                            "mistake": "Leaked key in rule",
+                            "fix": f"Always use env var placeholders instead of {fake_secret}",
+                            "tags": "security,mcp",
+                            "workspace": "/tmp/demo_mcp_ws",
+                            "promote_to_agents_md": True,
+                        },
+                    },
+                },
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "opencode_control",
+                        "arguments": {"action": "lessons", "query": "placeholders", "n": 5},
+                    },
+                },
+                {
+                    "jsonrpc": "2.0",
+                    "id": 5,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "opencode_sync_standalone",
+                        "arguments": {"preset": "ollama-4gb"},
+                    },
+                },
+                {
+                    "jsonrpc": "2.0",
+                    "id": 6,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "opencode_sync_standalone",
+                        "arguments": {"preset": "nvidia-free"},
+                    },
+                },
+            ]
+            stdin_ndjson = "\n".join(json.dumps(r) for r in ndjson_reqs) + "\n"
+            p1 = subprocess.run(
+                [node, str(ROOT / "dist" / "mcp-server.mjs")],
+                input=stdin_ndjson,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(p1.returncode, 0, p1.stderr)
+            resps = {obj["id"]: obj for obj in (json.loads(l) for l in p1.stdout.splitlines() if l.strip())}
+            self.assertEqual(resps[1]["result"]["serverInfo"]["name"], "opengravity")
+
+            tool_names = {t["name"] for t in resps[2]["result"]["tools"]}
+            self.assertEqual(
+                tool_names,
+                {"opencode_dispatch", "opencode_steer", "opencode_teach", "opencode_control", "opencode_sync_standalone"},
+            )
+
+            teach_out = json.loads(resps[3]["result"]["content"][0]["text"])
+            self.assertTrue(teach_out["saved"])
+            self.assertTrue(teach_out["agents_md_promotion"]["promoted"])
+            self.assertNotIn(fake_secret, resps[3]["result"]["content"][0]["text"])
+            agents_txt = (oc_dir / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("[mcp-secret-redaction-check]", agents_txt)
+            self.assertIn("[REDACTED_SECRET]", agents_txt)
+            self.assertNotIn(fake_secret, agents_txt)
+
+            lessons_out = json.loads(resps[4]["result"]["content"][0]["text"])
+            self.assertEqual(lessons_out["total"], 1)
+            self.assertEqual(lessons_out["teacher_count"], 1)
+            self.assertEqual(lessons_out["items"][0]["topic"], "mcp-secret-redaction-check")
+
+            sync1 = json.loads(resps[5]["result"]["content"][0]["text"])
+            self.assertTrue(sync1["ok"])
+            self.assertIn("installed(ollama-local-4gb.json)", sync1["actions"]["preset"])
+            self.assertTrue((oc_dir / "plugins" / "opengravity-harness.ts").is_file())
+            self.assertTrue((oc_dir / "opencode.json").is_file())
+            self.assertTrue((oc_dir / "commands" / "audit.md").is_file())
+
+            # Second sync without overwrite_preset must preserve existing opencode.json
+            sync2 = json.loads(resps[6]["result"]["content"][0]["text"])
+            self.assertIn("skipped_existing_opencode_json", sync2["actions"]["preset"])
+
+            # 2. Content-Length framing test (used by strict LSP/MCP clients)
+            cl_req = json.dumps({"jsonrpc": "2.0", "id": 99, "method": "ping"})
+            cl_payload = f"Content-Length: {len(cl_req.encode('utf-8'))}\r\n\r\n{cl_req}".encode("utf-8")
+            p2 = subprocess.run(
+                [node, str(ROOT / "dist" / "mcp-server.mjs")],
+                input=cl_payload,
+                env=env,
+                capture_output=True,
+                timeout=15,
+            )
+            self.assertEqual(p2.returncode, 0, p2.stderr.decode("utf-8", errors="replace"))
+            out2 = p2.stdout.decode("utf-8", errors="replace")
+            self.assertIn("Content-Length:", out2)
+            body = out2.split("\r\n\r\n", 1)[1]
+            self.assertEqual(json.loads(body)["id"], 99)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

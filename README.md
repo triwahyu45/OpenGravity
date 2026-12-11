@@ -94,6 +94,8 @@ cd OpenGravity
 
 # Option A: $0 NVIDIA NIM 3-Lane + Antigravity token-saver bridge
 .\install.ps1 -Preset nvidia-free -WithAntigravity
+# Or install ONLY the Native Antigravity Plugin (keeps existing opencode.json untouched):
+.\install.ps1 -PluginOnly
 
 # Option B: 100% Offline Local 4GB VRAM (Ollama Qwen3.5 4B)
 .\install.ps1 -Preset ollama-4gb

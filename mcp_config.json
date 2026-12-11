@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "opengravity": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/dist/mcp-server.mjs"
+      ],
+      "tools": {
+        "opencode_dispatch": {
+          "eager": true
+        },
+        "opencode_steer": {
+          "eager": true
+        },
+        "opencode_teach": {
+          "eager": true
+        },
+        "opencode_control": {
+          "eager": true
+        },
+        "opencode_sync_standalone": {
+          "eager": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "opengravity",
+  "displayName": "OpenGravity",
+  "version": "0.2.0",
+  "description": "Full Antigravity control over OpenCode V2 ($0 NIM / local Ollama) via low-token compound MCP tools, SessionStart harness auto-sync, and closed-loop Teacher-Student distillation that continuously improves standalone OpenCode.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Tri Wahyu",
+    "url": "https://github.com/triwahyu45"
+  },
+  "homepage": "https://github.com/triwahyu45/OpenGravity",
+  "repository": "https://github.com/triwahyu45/OpenGravity",
+  "license": "MIT",
+  "keywords": [
+    "antigravity",
+    "opencode",
+    "mcp",
+    "delegation",
+    "teacher-student",
+    "distillation",
+    "superpowers",
+    "nvidia-nim",
+    "ollama",
+    "token-saver"
+  ],
+  "suggestedPrompts": [
+    "Delegate this multi-file refactor to OpenCode via opencode_dispatch, then audit the diff and steer if needed",
+    "Save this verified architectural rule into OpenCode's Living Brain via opencode_teach so standalone sessions obey it automatically",
+    "Sync and verify my standalone OpenCode harness, commands, and Living Brain via opencode_sync_standalone"
+  ]
+}
