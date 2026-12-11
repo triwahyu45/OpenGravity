@@ -1,0 +1,85 @@
+{
+  "timestamp": "2026-12-10T18:30:48.522783+00:00",
+  "model": "qwen3-vl:2b",
+  "no_thinking": true,
+  "raw": {
+    "mode": "raw",
+    "passed": 1,
+    "strict_json": 1,
+    "total": 5,
+    "score_pct": 20.0,
+    "total_sec": 62.9,
+    "cases": [
+      {
+        "id": "py_closure_bug",
+        "pass": false,
+        "strict_json": false,
+        "sec": 34.24
+      },
+      {
+        "id": "py_mutable_default",
+        "pass": false,
+        "strict_json": false,
+        "sec": 8.28
+      },
+      {
+        "id": "win_powershell_only",
+        "pass": false,
+        "strict_json": false,
+        "sec": 8.29
+      },
+      {
+        "id": "embedded_nonblocking",
+        "pass": false,
+        "strict_json": false,
+        "sec": 8.31
+      },
+      {
+        "id": "strict_anti_hallucination",
+        "pass": true,
+        "strict_json": true,
+        "sec": 3.78
+      }
+    ]
+  },
+  "harness": {
+    "mode": "harness",
+    "passed": 0,
+    "strict_json": 0,
+    "total": 5,
+    "score_pct": 0.0,
+    "total_sec": 42.05,
+    "cases": [
+      {
+        "id": "py_closure_bug",
+        "pass": false,
+        "strict_json": false,
+        "sec": 8.4
+      },
+      {
+        "id": "py_mutable_default",
+        "pass": false,
+        "strict_json": false,
+        "sec": 8.43
+      },
+      {
+        "id": "win_powershell_only",
+        "pass": false,
+        "strict_json": false,
+        "sec": 8.39
+      },
+      {
+        "id": "embedded_nonblocking",
+        "pass": false,
+        "strict_json": false,
+        "sec": 8.43
+      },
+      {
+        "id": "strict_anti_hallucination",
+        "pass": false,
+        "strict_json": false,
+        "sec": 8.4
+      }
+    ]
+  }
+}

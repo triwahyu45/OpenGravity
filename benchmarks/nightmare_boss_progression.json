@@ -1,0 +1,52 @@
+{
+  "benchmark": "Nightmare Boss Blind Black-Box Production Hardening (5 modules: wal.py, ledger.py, cache.py, query_engine.py, service.py; 16 hidden grader tests + visible suite)",
+  "date": "2026-12-11",
+  "hidden_grader_total_tests": 16,
+  "stages": {
+    "v1_baseline_no_harness": {
+      "session_id": "ses_d9ebb811df",
+      "duration_sec": 44.1,
+      "architect_called": false,
+      "auditor_called": false,
+      "auto_continuation_nudges": 0,
+      "visible_tests": "4/4",
+      "hidden_grader_passed": "3/16",
+      "hidden_grader_pct": 18.8,
+      "notes": "Stopped prematurely on text promise after breaking WAL append with os.replace()"
+    },
+    "v2_superpowers_blind": {
+      "session_id": "ses_d9eb357d1f",
+      "duration_sec": 665.0,
+      "architect_called": true,
+      "auditor_called": true,
+      "auditor_verdict": "REVISE",
+      "auto_continuation_nudges": 0,
+      "visible_tests": "26/26",
+      "hidden_grader_passed": "9/16",
+      "hidden_grader_pct": 56.3,
+      "notes": "Consulted @architect (550B) and @auditor; fixed ABBA deadlock, self-transfer, Decimal precision, torn/corrupt WAL recovery, and AST parser"
+    },
+    "v2_plus_steer_1": {
+      "session_id": "ses_d9eb357d1f",
+      "duration_sec": 360.8,
+      "auto_compacted": false,
+      "visible_tests": "28/28",
+      "hidden_grader_passed": "15/16",
+      "hidden_grader_pct": 93.8,
+      "notes": "Fixed WAL monotonic seq on compact, per-key singleflight cache, AST fail-fast + export parent.mkdir, and service _replay recovery; 1 error on Decimal NaN <= 0"
+    },
+    "v2_plus_steer_2_final": {
+      "session_id": "ses_d9eb357d1f",
+      "duration_sec": 74.2,
+      "auto_compacted": true,
+      "visible_tests": "33/33",
+      "hidden_grader_passed": "16/16",
+      "hidden_grader_pct": 100.0,
+      "teacher_lessons_saved": [
+        "mem_ag_mxhxt22j",
+        "mem_ag_mxhxtk26"
+      ],
+      "notes": "Added finite-check before <= 0 comparison (rejecting NaN/Inf with ValueError) and validated create_account before WAL append; 16/16 hidden grader PASS"
+    }
+  }
+}

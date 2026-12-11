@@ -1,0 +1,43 @@
+{
+  "benchmark": "Extreme Mode Engineering Gauntlet (4-module Python robotics + concurrency, 12 bugs, immutable SHA-256 acceptance suite)",
+  "date": "2026-12-11",
+  "acceptance_suite_sha256_prefix": "1ac0c76725400c73",
+  "baseline_tests_passing": "0/12 (11 FAIL, 1 ERROR)",
+  "v1_baseline": {
+    "config": "super-vl-120b#thinking, output=8192, global reasoningEffort=high, no harness prompt",
+    "end_to_end_sec": 404.8,
+    "worst_turn_sec": 132.9,
+    "length_truncations": 1,
+    "root_reasoning_tokens": 18905,
+    "root_input_tokens": 115446,
+    "root_tool_calls": 32,
+    "msg_errors": 0,
+    "tool_errors": 0,
+    "unittest_passed": "15/15",
+    "acceptance_sha_intact": true,
+    "auditor_verdict": "PASS",
+    "auditor_sec": 30.7
+  },
+  "v2_opengravity": {
+    "config": "super-vl-120b#none, output=32768, no global reasoningEffort, Superpowers 5-Iron-Laws prompt, steps=40/40/12/18",
+    "end_to_end_sec": 216.5,
+    "worst_turn_sec": 29.3,
+    "length_truncations": 0,
+    "root_reasoning_tokens": 0,
+    "root_input_tokens": 96027,
+    "root_tool_calls": 28,
+    "msg_errors": 0,
+    "tool_errors": 0,
+    "unittest_passed": "16/16",
+    "acceptance_sha_intact": true,
+    "auditor_verdict": "PASS",
+    "auditor_sec": 36.3
+  },
+  "delta": {
+    "speedup_factor": 1.87,
+    "duration_pct": -46.5,
+    "worst_turn_pct": -78.0,
+    "input_tokens_pct": -16.8,
+    "truncations_eliminated": true
+  }
+}

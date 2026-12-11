@@ -1,0 +1,117 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "build",
+  "model": "ollama/qwen3.5:4b",
+  "small_model": "ollama/qwen3.5:4b",
+  "compaction": {
+    "auto": true,
+    "background": false
+  },
+  "experimental": {
+    "todo": true
+  },
+  "provider": {
+    "ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Ollama Local (4GB VRAM Quantized)",
+      "options": {
+        "baseURL": "http://127.0.0.1:11434/v1"
+      },
+      "models": {
+        "qwen3.5:4b": {
+          "name": "Qwen 3.5 4B Q4 (4GB VRAM)",
+          "limit": {
+            "context": 16384,
+            "output": 2048
+          },
+          "variants": {
+            "none": {
+              "reasoningEffort": "none"
+            },
+            "thinking": {
+              "reasoningEffort": "medium"
+            }
+          }
+        },
+        "qwen2.5-coder:3b": {
+          "name": "Qwen 2.5 Coder 3B Q4 (Ultra-Light)",
+          "limit": {
+            "context": 16384,
+            "output": 2048
+          }
+        },
+        "qwen3-vl:2b": {
+          "name": "Qwen 3 VL 2B Vision (4GB VRAM)",
+          "attachment": true,
+          "limit": {
+            "context": 8192,
+            "output": 1024
+          }
+        }
+      }
+    }
+  },
+  "agent": {
+    "build": {
+      "description": "Local 4GB quantized coder with Superpowers guardrails (max 20 steps, non-thinking fast mode).",
+      "mode": "primary",
+      "model": "ollama/qwen3.5:4b",
+      "variant": "none",
+      "steps": 20,
+      "prompt": "You are an OpenGravity Local Coding Agent optimized for small/quantized models. Keep every step atomic: read only target line ranges, make 1 surgical edit at a time, NEVER repeat a failed command twice, and always run a real syntax/unit check before saying done. Keep replies under 8 lines with exact facts."
+    },
+    "explore": {
+      "description": "Local fast read-only scout (max 10 steps, non-thinking).",
+      "mode": "subagent",
+      "model": "ollama/qwen3.5:4b",
+      "variant": "none",
+      "steps": 10,
+      "tools": {
+        "write": false,
+        "edit": false
+      }
+    },
+    "auditor": {
+      "description": "Local read-only QA verifier (max 10 steps, max 2 rounds, non-thinking).",
+      "mode": "subagent",
+      "model": "ollama/qwen3.5:4b",
+      "variant": "none",
+      "steps": 10,
+      "prompt": "You are an independent read-only QA Auditor (max 18 steps). Verify workspace scope, run real tests/linters/builds, check for secret leaks, reject fabricated metrics, and conclude strictly with PASS or REVISE (exact file:line defects + raw output). HARD CAP (MAX 2 ROUNDS): Round 1 = full audit; Round 2 = verify ONLY previously flagged fixes; if still failing, STOP and escalate to user.",
+      "tools": {
+        "write": false,
+        "edit": false,
+        "bash": true
+      }
+    },
+    "vision": {
+      "description": "Local 2B vision critic.",
+      "mode": "subagent",
+      "model": "ollama/qwen3-vl:2b",
+      "steps": 8,
+      "tools": {
+        "write": false,
+        "edit": false
+      }
+    },
+    "compaction": {
+      "model": "ollama/qwen3.5:4b"
+    },
+    "title": {
+      "model": "ollama/qwen3.5:4b"
+    },
+    "summary": {
+      "model": "ollama/qwen3.5:4b"
+    }
+  },
+  "mcp": {
+    "orbit-memory": {
+      "type": "local",
+      "command": [
+        "node",
+        "{OPENGRAVITY_DIR}/mcp/memory-server.mjs"
+      ],
+      "enabled": true
+    }
+  }
+}

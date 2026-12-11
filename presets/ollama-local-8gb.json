@@ -1,0 +1,134 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "build",
+  "model": "ollama/qwen2.5-coder:14b",
+  "small_model": "ollama/qwen3.5:4b",
+  "compaction": {
+    "auto": true,
+    "background": true
+  },
+  "experimental": {
+    "todo": true
+  },
+  "provider": {
+    "ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Ollama Local (8GB-16GB VRAM)",
+      "options": {
+        "baseURL": "http://127.0.0.1:11434/v1"
+      },
+      "models": {
+        "qwen2.5-coder:14b": {
+          "name": "Qwen 2.5 Coder 14B Q4",
+          "limit": {
+            "context": 32768,
+            "output": 4096
+          }
+        },
+        "qwen3.5:9b": {
+          "name": "Qwen 3.5 9B Q4",
+          "limit": {
+            "context": 32768,
+            "output": 4096
+          },
+          "variants": {
+            "none": {
+              "reasoningEffort": "none"
+            },
+            "thinking": {
+              "reasoningEffort": "medium"
+            }
+          }
+        },
+        "qwen3.5:4b": {
+          "name": "Qwen 3.5 4B Fast Scout",
+          "limit": {
+            "context": 16384,
+            "output": 2048
+          },
+          "variants": {
+            "none": {
+              "reasoningEffort": "none"
+            },
+            "thinking": {
+              "reasoningEffort": "medium"
+            }
+          }
+        }
+      }
+    }
+  },
+  "agent": {
+    "build": {
+      "description": "Local 8-16GB primary coder (max 30 steps).",
+      "mode": "primary",
+      "model": "ollama/qwen2.5-coder:14b",
+      "steps": 30,
+      "prompt": "You are an OpenGravity Superpowers Coding Agent. Follow 5 iron laws: 1) PLAN FIRST: for multi-file (>=3) or hard bugs, call @architect once for a surgical file:line blueprint before editing. 2) READ BEFORE EDIT: inspect exact lines before patching; never guess oldString. 3) 2-STRIKE ANTI-LOOP: if an approach/command fails twice, STOP repeating -- change hypothesis or escalate. 4) VERIFY BEFORE CLAIM: run a real test/build/syntax check after edits and report exact exit code + observed output. 5) OS & SKILL DISCIPLINE: on Windows use native PowerShell (Get-ChildItem, Get-Command, Select-Object -- never ls -la/which/head) and load matching skills before manual binary hunts."
+    },
+    "architect": {
+      "description": "Local read-only planner (max 12 steps).",
+      "mode": "subagent",
+      "model": "ollama/qwen3.5:9b",
+      "steps": 12,
+      "prompt": "You are a Read-Only Senior Architect subagent. Diagnose root causes, hard math/algorithms, or multi-file refactors with exact file:line citations and return a concise surgical blueprint. NEVER edit files and NEVER spawn nested subagents.",
+      "tools": {
+        "write": false,
+        "edit": false,
+        "bash": false
+      },
+      "variant": "none"
+    },
+    "explore": {
+      "description": "Local fast scout (max 12 steps).",
+      "mode": "subagent",
+      "model": "ollama/qwen3.5:4b",
+      "steps": 12,
+      "tools": {
+        "write": false,
+        "edit": false
+      },
+      "variant": "none"
+    },
+    "auditor": {
+      "description": "Local read-only QA verifier (max 14 steps).",
+      "mode": "subagent",
+      "model": "ollama/qwen3.5:9b",
+      "steps": 14,
+      "prompt": "You are an independent read-only QA Auditor (max 18 steps). Verify workspace scope, run real tests/linters/builds, check for secret leaks, reject fabricated metrics, and conclude strictly with PASS or REVISE (exact file:line defects + raw output). HARD CAP (MAX 2 ROUNDS): Round 1 = full audit; Round 2 = verify ONLY previously flagged fixes; if still failing, STOP and escalate to user.",
+      "tools": {
+        "write": false,
+        "edit": false,
+        "bash": true
+      },
+      "variant": "none"
+    },
+    "compaction": {
+      "model": "ollama/qwen3.5:4b"
+    },
+    "title": {
+      "model": "ollama/qwen3.5:4b"
+    },
+    "summary": {
+      "model": "ollama/qwen3.5:4b"
+    }
+  },
+  "mcp": {
+    "orbit-memory": {
+      "type": "local",
+      "command": [
+        "node",
+        "{OPENGRAVITY_DIR}/mcp/memory-server.mjs"
+      ],
+      "enabled": true
+    },
+    "orbit-web": {
+      "type": "local",
+      "command": [
+        "node",
+        "{OPENGRAVITY_DIR}/mcp/web-server.mjs"
+      ],
+      "enabled": true
+    }
+  }
+}

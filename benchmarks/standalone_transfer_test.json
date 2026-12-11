@@ -1,0 +1,22 @@
+{
+  "benchmark": "Standalone Teacher-Student Knowledge Transfer Test (New session, neutral prompt, zero lesson keywords in prompt)",
+  "date": "2026-12-11",
+  "session_id": "ses_d9e98111af",
+  "duration_sec": 87.3,
+  "teacher_lessons_injected": true,
+  "injected_topics": [
+    "decimal-nan-inf-is-finite-before-compare",
+    "systems-hardening-wal-singleflight-ast-replay"
+  ],
+  "hidden_transfer_grader": {
+    "passed": 3,
+    "total": 4,
+    "score_pct": 75.0,
+    "cases": {
+      "test_01_wallet_rejects_nan_inf_zero_negative_with_valueerror": "PASS",
+      "test_02_wallet_cent_precision": "ERROR (credit(bob, 0.0) rejected with ValueError because delta <= 0)",
+      "test_03_cache_same_key_singleflight_12_threads": "PASS (loader called once across 12 threads)",
+      "test_04_cache_distinct_keys_parallel_no_global_lock": "PASS"
+    }
+  }
+}

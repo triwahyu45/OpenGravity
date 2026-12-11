@@ -1,0 +1,85 @@
+{
+  "timestamp": "2026-12-10T18:23:13.914892+00:00",
+  "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "no_thinking": true,
+  "raw": {
+    "mode": "raw",
+    "passed": 5,
+    "strict_json": 5,
+    "total": 5,
+    "score_pct": 100.0,
+    "total_sec": 7.71,
+    "cases": [
+      {
+        "id": "py_closure_bug",
+        "pass": true,
+        "strict_json": true,
+        "sec": 1.94
+      },
+      {
+        "id": "py_mutable_default",
+        "pass": true,
+        "strict_json": true,
+        "sec": 1.52
+      },
+      {
+        "id": "win_powershell_only",
+        "pass": true,
+        "strict_json": true,
+        "sec": 1.49
+      },
+      {
+        "id": "embedded_nonblocking",
+        "pass": true,
+        "strict_json": true,
+        "sec": 1.91
+      },
+      {
+        "id": "strict_anti_hallucination",
+        "pass": true,
+        "strict_json": true,
+        "sec": 0.85
+      }
+    ]
+  },
+  "harness": {
+    "mode": "harness",
+    "passed": 5,
+    "strict_json": 5,
+    "total": 5,
+    "score_pct": 100.0,
+    "total_sec": 8.25,
+    "cases": [
+      {
+        "id": "py_closure_bug",
+        "pass": true,
+        "strict_json": true,
+        "sec": 2.48
+      },
+      {
+        "id": "py_mutable_default",
+        "pass": true,
+        "strict_json": true,
+        "sec": 1.58
+      },
+      {
+        "id": "win_powershell_only",
+        "pass": true,
+        "strict_json": true,
+        "sec": 1.89
+      },
+      {
+        "id": "embedded_nonblocking",
+        "pass": true,
+        "strict_json": true,
+        "sec": 1.53
+      },
+      {
+        "id": "strict_anti_hallucination",
+        "pass": true,
+        "strict_json": true,
+        "sec": 0.77
+      }
+    ]
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "benchmark": "Nightmare Boss Blind Black-Box Production Hardening (5 modules: wal.py, ledger.py, cache.py, query_engine.py, service.py; 16 hidden black-box tests in temp grader)",
+  "date": "2026-12-11",
+  "hidden_grader_total_tests": 16,
+  "progression": {
+    "v1_baseline": {
+      "session_id": "ses_d9ebb811df",
+      "duration_sec": 44.1,
+      "visible_tests": "4/4",
+      "hidden_passed": 3,
+      "hidden_total": 16,
+      "hidden_score_pct": 18.8,
+      "architect_invoked": false,
+      "auditor_invoked": false,
+      "by_subsystem": {
+        "wal.py": "0/3",
+        "ledger.py": "0/4",
+        "cache.py": "2/3",
+        "query_engine.py": "1/3",
+        "service.py": "0/3"
+      }
+    },
+    "v2_blind_superpowers": {
+      "session_id": "ses_d9eb357d1f",
+      "duration_sec": 665.0,
+      "visible_tests": "26/26",
+      "hidden_passed": 9,
+      "hidden_total": 16,
+      "hidden_score_pct": 56.3,
+      "architect_invoked": true,
+      "auditor_invoked": true,
+      "auditor_verdict": "REVISE",
+      "by_subsystem": {
+        "wal.py": "2/3",
+        "ledger.py": "3/4",
+        "cache.py": "2/3",
+        "query_engine.py": "1/3",
+        "service.py": "1/3"
+      }
+    },
+    "v2_plus_teacher_steered": {
+      "session_id": "ses_d9eb357d1ffefUfhgM4sIc4k7G",
+      "visible_tests": "33/33",
+      "hidden_passed": 16,
+      "hidden_total": 16,
+      "hidden_score_pct": 100.0,
+      "teacher_distillation_saved": true,
+      "teacher_lesson_ids": [
+        "mem_ag_mxhxt22j",
+        "mem_ag_mxhxtk26"
+      ],
+      "by_subsystem": {
+        "wal.py": "3/3",
+        "ledger.py": "4/4",
+        "cache.py": "3/3",
+        "query_engine.py": "3/3",
+        "service.py": "3/3"
+      }
+    }
+  }
+}

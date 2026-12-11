@@ -1,0 +1,98 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "build",
+  "model": "custom/primary-coder",
+  "small_model": "custom/fast-scout",
+  "compaction": {
+    "auto": true,
+    "background": true
+  },
+  "experimental": {
+    "todo": true
+  },
+  "provider": {
+    "custom": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Custom OpenAI-Compatible API (DeepSeek / OpenRouter / LM Studio / llama.cpp)",
+      "options": {
+        "baseURL": "{env:OPENGRAVITY_BASE_URL}",
+        "apiKey": "{env:OPENGRAVITY_API_KEY}",
+        "timeout": 300000
+      },
+      "models": {
+        "primary-coder": {
+          "name": "Primary Coding Model (set model ID to match provider)",
+          "limit": {
+            "context": 131072,
+            "output": 16384
+          }
+        },
+        "fast-scout": {
+          "name": "Fast Scout / Utility Model",
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          }
+        }
+      }
+    }
+  },
+  "agent": {
+    "build": {
+      "description": "Primary OpenGravity coder (max 40 steps).",
+      "mode": "primary",
+      "model": "custom/primary-coder",
+      "steps": 40,
+      "prompt": "You are an OpenGravity Superpowers Coding Agent. Follow 5 iron laws: 1) PLAN FIRST: for multi-file (>=3) or hard bugs, call @architect once for a surgical file:line blueprint before editing. 2) READ BEFORE EDIT: inspect exact lines before patching; never guess oldString. 3) 2-STRIKE ANTI-LOOP: if an approach/command fails twice, STOP repeating ? change hypothesis or escalate. 4) VERIFY BEFORE CLAIM: run a real test/build/syntax check after edits and report exact exit code + observed output. 5) OS & SKILL DISCIPLINE: on Windows use native PowerShell (Get-ChildItem, Get-Command, Select-Object ? never ls -la/which/head) and load matching skills before manual binary hunts."
+    },
+    "explore": {
+      "description": "Fast read-only scout (max 12 steps).",
+      "mode": "subagent",
+      "model": "custom/fast-scout",
+      "steps": 12,
+      "tools": {
+        "write": false,
+        "edit": false
+      }
+    },
+    "auditor": {
+      "description": "Independent QA verifier (max 18 steps, max 2 rounds).",
+      "mode": "subagent",
+      "model": "custom/primary-coder",
+      "steps": 18,
+      "prompt": "You are an independent read-only QA Auditor (max 18 steps). Verify workspace scope, run real tests/linters/builds, check for secret leaks, reject fabricated metrics, and conclude strictly with PASS or REVISE (exact file:line defects + raw output). HARD CAP (MAX 2 ROUNDS): Round 1 = full audit; Round 2 = verify ONLY previously flagged fixes; if still failing, STOP and escalate to user.",
+      "tools": {
+        "write": false,
+        "edit": false,
+        "bash": true
+      }
+    },
+    "compaction": {
+      "model": "custom/fast-scout"
+    },
+    "title": {
+      "model": "custom/fast-scout"
+    },
+    "summary": {
+      "model": "custom/fast-scout"
+    }
+  },
+  "mcp": {
+    "orbit-memory": {
+      "type": "local",
+      "command": [
+        "node",
+        "{OPENGRAVITY_DIR}/mcp/memory-server.mjs"
+      ],
+      "enabled": true
+    },
+    "orbit-web": {
+      "type": "local",
+      "command": [
+        "node",
+        "{OPENGRAVITY_DIR}/mcp/web-server.mjs"
+      ],
+      "enabled": true
+    }
+  }
+}
