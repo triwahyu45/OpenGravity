@@ -69,9 +69,14 @@ if ($WithAntigravity -or $PluginOnly) {
         $p = Join-Path $RepoRoot $item
         if (Test-Path $p) { Copy-Item $p (Join-Path $AgyPlugin $item) -Force }
     }
-    foreach ($dirName in @("assets", "dist", "bridge", "plugins", "presets", "prompts", "commands", "rules", "skills", "agents")) {
+    foreach ($dirName in @("assets", "dist", "bridge", "plugins", "presets", "prompts", "commands", "skills", "agents")) {
         $d = Join-Path $RepoRoot $dirName
         if (Test-Path $d) { Copy-Item $d (Join-Path $AgyPlugin $dirName) -Recurse -Force }
+    }
+    $PluginRulesSrc = Join-Path $RepoRoot "rules\AGENTS.md"
+    if (Test-Path $PluginRulesSrc) {
+        New-Item -ItemType Directory -Path (Join-Path $AgyPlugin "rules") -Force | Out-Null
+        Copy-Item $PluginRulesSrc (Join-Path $AgyPlugin "rules\AGENTS.md") -Force
     }
     Get-ChildItem -Path $AgyPlugin -Directory -Recurse -Filter "__pycache__" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
     Write-Host "[ANTIGRAVITY] Installed native OpenGravity plugin -> $AgyPlugin" -ForegroundColor Green

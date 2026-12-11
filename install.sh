@@ -54,9 +54,13 @@ if [[ "$WITH_ANTIGRAVITY" -eq 1 ]]; then
   for item in plugin.json hooks.json mcp_config.json LICENSE README.md; do
     [[ -f "$SCRIPT_DIR/$item" ]] && cp "$SCRIPT_DIR/$item" "$AGY_PLUGIN/$item"
   done
-  for dir in assets dist bridge plugins presets prompts commands rules skills agents; do
+  for dir in assets dist bridge plugins presets prompts commands skills agents; do
     [[ -d "$SCRIPT_DIR/$dir" ]] && cp -R "$SCRIPT_DIR/$dir" "$AGY_PLUGIN/$dir"
   done
+  if [[ -f "$SCRIPT_DIR/rules/AGENTS.md" ]]; then
+    mkdir -p "$AGY_PLUGIN/rules"
+    cp "$SCRIPT_DIR/rules/AGENTS.md" "$AGY_PLUGIN/rules/AGENTS.md"
+  fi
   find "$AGY_PLUGIN" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
   echo "[ANTIGRAVITY] Installed native OpenGravity plugin -> $AGY_PLUGIN"
 fi
